@@ -1,0 +1,36 @@
+{
+  "RecordedAtUtc": "2026-12-21T08:03:31.9004582Z",
+  "ProbeVersion": "fbs-native-spike/3",
+  "Note": "Final source staging hashes; these three files were deployed under explicit user approval and matched deploy-v3-after.json NewFiles.",
+  "Files": [
+    {
+      "Path": "./tools/native-spike/build/FreeBattleSize.NativeSpike/SubModule.xml",
+      "Length": 1135,
+      "SHA256": "BEED95EFBDD88D6CBCC31238317EC01C497F3DDAD73B0079D27CC9A876A15D7B"
+    },
+    {
+      "Path": "./tools/native-spike/build/FreeBattleSize.NativeSpike/bin/Win64_Shipping_Client/fbs_native_probe.dll",
+      "Length": 49944,
+      "SHA256": "B3663B08890BB87CFF9C103DB4C90488CC9482578196B5FBB3469C725B889836"
+    },
+    {
+      "Path": "./tools/native-spike/build/FreeBattleSize.NativeSpike/bin/Win64_Shipping_Client/FreeBattleSize.NativeSpike.dll",
+      "Length": 23552,
+      "SHA256": "7DAD992048661D805E31E79DA98ADA4CC417121D746BE696BF99C66562735946"
+    }
+  ],
+  "Sources": [
+    {
+      "Path": "tools\\native-spike\\src\\fbs_native_probe.c",
+      "SHA256": "4810916E3C322C54350F573F9597C8AA761397483254672AF66C02CDE9A2DEA0"
+    },
+    {
+      "Path": "tools\\native-spike\\src\\NativeSpikeSubModule.cs",
+      "SHA256": "991508AD9EAC1B74F0E62E2D9E75A469453A75BA11A4977FA1B17D48704A158C"
+    },
+    {
+      "Path": "tools\\native-spike\\README.md",
+      "SHA256": "709657BE4FD29DA7FC144A446C9A58E47A252B98F25AA76CF3334AA1732A0799"
+    }
+  ]
+}

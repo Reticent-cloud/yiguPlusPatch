@@ -1,0 +1,7 @@
+{
+  "Pid": 15616,
+  "Outcome": "Terminated by root after probe GATE_ABORT self-test rc=3; no save loaded and no memory patch installed",
+  "TerminatedAtUtc": "2026-12-21T08:02:38.7295679+00:00",
+  "Method": "Stop-Process -Id 15616 -Force from approved wider-sandbox pwsh; exit confirmed on subsequent full-access check",
+  "RglLastWriteUtc": "2026-12-21T08:01:36.0784388Z"
+}

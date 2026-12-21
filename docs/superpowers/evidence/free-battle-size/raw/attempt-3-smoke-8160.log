@@ -1,0 +1,12 @@
+2026-12-21T08:03:05.386Z SUBMODULE_LOAD version=fbs-native-spike/3 pid=38488 mode=smoke log=D:\dsh-work\.testdata\FreeBattleSize\Logs\native-spike-smoke1000-v2.log
+2026-12-21T08:03:06.224Z INIT_BEGIN mode=smoke
+2026-12-21T08:03:06.225Z CONSTANTS version=fbs-native-spike/3 tierLimit=3000 gateRequest=1500 marginAgents=64 requiredAgents=6064 gateRequiredAgents=3064 candidateCapacity=8160 getterRva=0x6F93B0 expectedNativeSha256=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A
+2026-12-21T08:03:06.227Z NATIVE_FILE path=D:\software\steam\steamapps\common\Mount & Blade II Bannerlord\bin\Win64_Shipping_Client\TaleWorlds.Native.dll length=14185944
+2026-12-21T08:03:06.275Z HASH_CHECK actual=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A expected=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A match=True
+2026-12-21T08:03:06.300Z TARGET module_base=0x7FFE282E0000 rva=0x6F93B0 address=0x7FFE289D93B0
+2026-12-21T08:03:06.305Z ORIGINAL_READBACK api=2040 logic=2040 raw=B8 F8 07 00 00 C3 CC CC
+2026-12-21T08:03:06.308Z PROBE_LOADED path=D:\software\steam\steamapps\common\Mount & Blade II Bannerlord\Modules\FreeBattleSize.NativeSpike\bin\Win64_Shipping_Client\fbs_native_probe.dll install_export=0x7FFEB87815C0 rollback_export=0x7FFEB87819A0
+2026-12-21T08:03:06.309Z INSTALL_SELFTEST rc=0 detail="installed_getter_mov_eax_imm32_ret target=00007FFE289D93B0 old_imm=2040 new_imm=8160 qword_le=0xCCCCC3000007F8B8->0xCCCCC300001FE0B8" api_before=2040 api_after=8160 logic_before=2040 logic_after=8160 raw_after=B8 E0 1F 00 00 C3 CC CC patched=True
+2026-12-21T08:03:06.310Z ROLLBACK_SELFTEST rc=0 detail="restored_original_getter old_imm=2040 patched_imm=8160 qword_le=0xCCCCC3000007F8B8" api_after=2040 logic_after=2040 raw_after=B8 F8 07 00 00 C3 CC CC patched=False
+2026-12-21T08:03:06.311Z INSTALL_FINAL rc=0 detail="installed_getter_mov_eax_imm32_ret target=00007FFE289D93B0 old_imm=2040 new_imm=8160 qword_le=0xCCCCC3000007F8B8->0xCCCCC300001FE0B8" api_before=2040 api_after=8160 logic_before=2040 logic_after=8160 raw_after=B8 E0 1F 00 00 C3 CC CC patched=True
+2026-12-21T08:03:06.311Z SMOKE_READY mode=smoke vanilla_battle_size_requested=True patched=True

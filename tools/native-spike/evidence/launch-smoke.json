@@ -1,0 +1,8 @@
+{
+  "LaunchedAtUtc": "2026-12-21T07:58:11.0614815+00:00",
+  "Pid": 15616,
+  "Exe": "D:\\software\\steam\\steamapps\\common\\Mount & Blade II Bannerlord\\bin\\Win64_Shipping_Client\\Bannerlord.exe",
+  "Arguments": "/singleplayer _MODULES_*Bannerlord.Harmony*Bannerlord.ButterLib*Bannerlord.UIExtenderEx*Bannerlord.MBOptionScreen*Native*SandBoxCore*BirthAndDeath*CustomBattle*Sandbox*StoryMode*YiGuThreeKingdoms*FreeBattleSize.NativeSpike*_MODULES_ /faststart",
+  "Mode": "smoke",
+  "Log": "D:\\dsh-work\\.testdata\\FreeBattleSize\\Logs\\native-spike-smoke1000.log"
+}

@@ -1,0 +1,10 @@
+2026-12-21T07:58:32.635Z SUBMODULE_LOAD version=fbs-native-spike/1 pid=15616 mode=smoke log=D:\dsh-work\.testdata\FreeBattleSize\Logs\native-spike-smoke1000.log
+2026-12-21T07:58:33.970Z INIT_BEGIN mode=smoke
+2026-12-21T07:58:33.971Z CONSTANTS version=fbs-native-spike/1 tierRequest=3000 marginAgents=64 requiredAgents=6064 candidateCapacity=8160 getterRva=0x6F93B0 expectedNativeSha256=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A
+2026-12-21T07:58:33.972Z NATIVE_FILE path=D:\software\steam\steamapps\common\Mount & Blade II Bannerlord\bin\Win64_Shipping_Client\TaleWorlds.Native.dll length=14185944
+2026-12-21T07:58:34.020Z HASH_CHECK actual=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A expected=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A match=True
+2026-12-21T07:58:34.060Z TARGET module_base=0x7FFDBA4C0000 rva=0x6F93B0 address=0x7FFDBABB93B0
+2026-12-21T07:58:34.063Z ORIGINAL_READBACK api=2040 logic=2040 raw=B8 F8 07 00 00 C3 CC CC
+2026-12-21T07:58:34.067Z PROBE_LOADED path=D:\software\steam\steamapps\common\Mount & Blade II Bannerlord\Modules\FreeBattleSize.NativeSpike\bin\Win64_Shipping_Client\fbs_native_probe.dll install_export=0x7FFE87B815A0 rollback_export=0x7FFE87B819B0
+2026-12-21T07:58:34.068Z INSTALL_SELFTEST rc=3 detail="original getter bytes/imm do not match the locked build" api_before=2040 api_after=2040 logic_before=2040 logic_after=2040 raw_after=B8 F8 07 00 00 C3 CC CC patched=False
+2026-12-21T07:58:34.068Z GATE_ABORT first install failed

@@ -1,0 +1,54 @@
+{
+  "RecordedAtUtc": "2026-12-21T08:02:38.7889857+00:00",
+  "Action": "redeploy Task1 diagnostic probe v3 (corrected gate request 1500; user approved live rounds)",
+  "Target": "D:\\software\\steam\\steamapps\\common\\Mount & Blade II Bannerlord\\Modules\\FreeBattleSize.NativeSpike",
+  "OldFiles": [
+    {
+      "Relative": "SubModule.xml",
+      "Length": 1135,
+      "SHA256": "BEED95EFBDD88D6CBCC31238317EC01C497F3DDAD73B0079D27CC9A876A15D7B"
+    },
+    {
+      "Relative": "bin\\Win64_Shipping_Client\\fbs_native_probe.dll",
+      "Length": 50397,
+      "SHA256": "3401438FAA22BCA30FF07420CE90E0C36F9F9E3344669676A10AFC6A54B40818"
+    },
+    {
+      "Relative": "bin\\Win64_Shipping_Client\\FreeBattleSize.NativeSpike.dll",
+      "Length": 23552,
+      "SHA256": "CBD95869D76BD8F20CB8D0E4EC0BE202150F612BF17CDDC9C69A31CC57BDDB55"
+    }
+  ],
+  "Guarded": [
+    {
+      "Path": "C:\\Users\\Admin\\Documents\\Mount and Blade II Bannerlord\\Configs\\LauncherData.xml",
+      "Length": 12524,
+      "LastWriteTimeUtc": "2026-12-20T14:30:33.0879288Z",
+      "SHA256": "8638249014FCC2E1376F29AE0203412AD3A12DF4703F0000AF6BFD37D26579C4"
+    },
+    {
+      "Path": "C:\\Users\\Admin\\Documents\\Mount and Blade II Bannerlord\\Configs\\BannerlordConfig.txt",
+      "Length": 1406,
+      "LastWriteTimeUtc": "2026-12-20T17:12:32.2832344Z",
+      "SHA256": "BD88886ADBDB67DBAC9EDB63C08B89113CD1DE256044D1CE187154514BE7D421"
+    }
+  ],
+  "Modules": [
+    "Bannerlord.ButterLib",
+    "Bannerlord.Harmony",
+    "Bannerlord.MBOptionScreen",
+    "Bannerlord.UIExtenderEx",
+    "BirthAndDeath",
+    "CustomBattle",
+    "ExceptionSentry",
+    "FastMode",
+    "FreeBattleSize.NativeSpike",
+    "Limitless",
+    "Multiplayer",
+    "Native",
+    "SandBox",
+    "SandBoxCore",
+    "StoryMode",
+    "YiGuThreeKingdoms"
+  ]
+}

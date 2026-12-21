@@ -1,0 +1,4 @@
+Starting new log file...
+[15:58:13.423] 21 Dec 2026 Monday 15:58 中国标准时间
+[15:58:13.423] Computer: DESKTOP-566AJO0 User: Admin
+[15:58:13.423] Build Version: 119303

@@ -1,0 +1,76 @@
+2026-12-21T08:03:05.386Z SUBMODULE_LOAD version=fbs-native-spike/3 pid=38488 mode=smoke log=D:\dsh-work\.testdata\FreeBattleSize\Logs\native-spike-smoke1000-v2.log
+2026-12-21T08:03:06.224Z INIT_BEGIN mode=smoke
+2026-12-21T08:03:06.225Z CONSTANTS version=fbs-native-spike/3 tierLimit=3000 gateRequest=1500 marginAgents=64 requiredAgents=6064 gateRequiredAgents=3064 candidateCapacity=8160 getterRva=0x6F93B0 expectedNativeSha256=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A
+2026-12-21T08:03:06.227Z NATIVE_FILE path=D:\software\steam\steamapps\common\Mount & Blade II Bannerlord\bin\Win64_Shipping_Client\TaleWorlds.Native.dll length=14185944
+2026-12-21T08:03:06.275Z HASH_CHECK actual=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A expected=2A5E0E0B15513EBB7052D747A621B82C50EE834553EBA283B33BBBC33766E12A match=True
+2026-12-21T08:03:06.300Z TARGET module_base=0x7FFE282E0000 rva=0x6F93B0 address=0x7FFE289D93B0
+2026-12-21T08:03:06.305Z ORIGINAL_READBACK api=2040 logic=2040 raw=B8 F8 07 00 00 C3 CC CC
+2026-12-21T08:03:06.308Z PROBE_LOADED path=D:\software\steam\steamapps\common\Mount & Blade II Bannerlord\Modules\FreeBattleSize.NativeSpike\bin\Win64_Shipping_Client\fbs_native_probe.dll install_export=0x7FFEB87815C0 rollback_export=0x7FFEB87819A0
+2026-12-21T08:03:06.309Z INSTALL_SELFTEST rc=0 detail="installed_getter_mov_eax_imm32_ret target=00007FFE289D93B0 old_imm=2040 new_imm=8160 qword_le=0xCCCCC3000007F8B8->0xCCCCC300001FE0B8" api_before=2040 api_after=8160 logic_before=2040 logic_after=8160 raw_after=B8 E0 1F 00 00 C3 CC CC patched=True
+2026-12-21T08:03:06.310Z ROLLBACK_SELFTEST rc=0 detail="restored_original_getter old_imm=2040 patched_imm=8160 qword_le=0xCCCCC3000007F8B8" api_after=2040 logic_after=2040 raw_after=B8 F8 07 00 00 C3 CC CC patched=False
+2026-12-21T08:03:06.311Z INSTALL_FINAL rc=0 detail="installed_getter_mov_eax_imm32_ret target=00007FFE289D93B0 old_imm=2040 new_imm=8160 qword_le=0xCCCCC3000007F8B8->0xCCCCC300001FE0B8" api_before=2040 api_after=8160 logic_before=2040 logic_after=8160 raw_after=B8 E0 1F 00 00 C3 CC CC patched=True
+2026-12-21T08:03:06.311Z SMOKE_READY mode=smoke vanilla_battle_size_requested=True patched=True
+2026-12-21T08:11:32.934Z MISSION_BEHAVIOR_ADDED mission=57388193 patched=True mode=smoke
+2026-12-21T08:11:33.273Z MISSION_EARLY_START mode=smoke patched=True
+2026-12-21T08:11:33.417Z MISSION_AFTER_START mode=smoke patched=True elapsed=0.00
+2026-12-21T08:11:57.466Z MISSION_TICK ticks=1 elapsed=0.005 mode=smoke patched=True agents=0 max_agents=0 humans=0 max_humans=0 mounts=0 max_mounts=0 others=0 active_humans=0 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:11:57.624Z AGENT_CREATED events=1 human_events=1 mount_events=0 index=0 is_human=True is_mount=False
+2026-12-21T08:11:57.883Z AGENT_BUILT events=1 human_events=1 mount_events=0 index=0
+2026-12-21T08:11:57.993Z AGENT_CREATED events=100 human_events=100 mount_events=0 index=99 is_human=True is_mount=False
+2026-12-21T08:11:57.994Z AGENT_BUILT events=100 human_events=100 mount_events=0 index=99
+2026-12-21T08:11:58.095Z AGENT_CREATED events=200 human_events=185 mount_events=15 index=199 is_human=False is_mount=True
+2026-12-21T08:11:58.097Z AGENT_BUILT events=200 human_events=185 mount_events=15 index=198
+2026-12-21T08:11:58.127Z AGENT_CREATED events=300 human_events=235 mount_events=65 index=299 is_human=False is_mount=True
+2026-12-21T08:11:58.128Z AGENT_BUILT events=300 human_events=235 mount_events=65 index=298
+2026-12-21T08:11:58.163Z AGENT_CREATED events=400 human_events=285 mount_events=115 index=399 is_human=False is_mount=True
+2026-12-21T08:11:58.164Z AGENT_BUILT events=400 human_events=285 mount_events=115 index=398
+2026-12-21T08:11:58.215Z AGENT_CREATED events=500 human_events=335 mount_events=165 index=499 is_human=False is_mount=True
+2026-12-21T08:11:58.216Z AGENT_BUILT events=500 human_events=335 mount_events=165 index=498
+2026-12-21T08:11:58.502Z AGENT_CREATED events=600 human_events=392 mount_events=208 index=599 is_human=True is_mount=False
+2026-12-21T08:11:58.503Z AGENT_BUILT events=600 human_events=392 mount_events=208 index=599
+2026-12-21T08:11:58.606Z AGENT_CREATED events=700 human_events=492 mount_events=208 index=699 is_human=True is_mount=False
+2026-12-21T08:11:58.608Z AGENT_BUILT events=700 human_events=492 mount_events=208 index=699
+2026-12-21T08:11:58.740Z AGENT_CREATED events=800 human_events=592 mount_events=208 index=799 is_human=True is_mount=False
+2026-12-21T08:11:58.742Z AGENT_BUILT events=800 human_events=592 mount_events=208 index=799
+2026-12-21T08:11:58.826Z AGENT_CREATED events=900 human_events=692 mount_events=208 index=899 is_human=True is_mount=False
+2026-12-21T08:11:58.827Z AGENT_BUILT events=900 human_events=692 mount_events=208 index=899
+2026-12-21T08:11:58.928Z AGENT_CREATED events=1000 human_events=791 mount_events=209 index=999 is_human=True is_mount=False
+2026-12-21T08:11:58.929Z AGENT_BUILT events=1000 human_events=791 mount_events=209 index=999
+2026-12-21T08:11:58.997Z AGENT_CREATED events=1100 human_events=875 mount_events=225 index=1099 is_human=True is_mount=False
+2026-12-21T08:11:58.998Z AGENT_BUILT events=1100 human_events=874 mount_events=226 index=1100
+2026-12-21T08:11:59.066Z AGENT_CREATED events=1200 human_events=925 mount_events=275 index=1199 is_human=True is_mount=False
+2026-12-21T08:11:59.067Z AGENT_BUILT events=1200 human_events=924 mount_events=276 index=1200
+2026-12-21T08:11:59.106Z AGENT_CREATED events=1300 human_events=975 mount_events=325 index=1299 is_human=True is_mount=False
+2026-12-21T08:11:59.107Z AGENT_BUILT events=1300 human_events=974 mount_events=326 index=1300
+2026-12-21T08:11:59.563Z MISSION_TICK ticks=2 elapsed=0.072 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:00.067Z MISSION_TICK ticks=33 elapsed=0.613 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:00.567Z MISSION_TICK ticks=110 elapsed=1.113 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:01.072Z MISSION_TICK ticks=195 elapsed=1.618 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:01.578Z MISSION_TICK ticks=268 elapsed=2.125 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:02.083Z MISSION_TICK ticks=346 elapsed=2.627 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:02.589Z MISSION_TICK ticks=429 elapsed=3.134 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:03.091Z MISSION_TICK ticks=512 elapsed=3.638 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:03.591Z MISSION_TICK ticks=595 elapsed=4.137 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:04.093Z MISSION_TICK ticks=681 elapsed=4.639 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:04.594Z MISSION_TICK ticks=769 elapsed=5.141 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:05.094Z MISSION_TICK ticks=849 elapsed=5.640 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:05.597Z MISSION_TICK ticks=933 elapsed=6.144 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:06.100Z MISSION_TICK ticks=1019 elapsed=6.647 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:06.606Z MISSION_TICK ticks=1094 elapsed=7.152 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:07.110Z MISSION_TICK ticks=1183 elapsed=7.656 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:07.609Z MISSION_TICK ticks=1267 elapsed=8.156 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:08.112Z MISSION_TICK ticks=1353 elapsed=8.659 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Deployment is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:08.622Z MISSION_TICK ticks=1403 elapsed=9.164 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:09.130Z MISSION_TICK ticks=1431 elapsed=9.623 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:09.630Z MISSION_TICK ticks=1460 elapsed=9.825 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:10.134Z MISSION_TICK ticks=1518 elapsed=9.825 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:10.638Z MISSION_TICK ticks=1577 elapsed=9.825 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:11.139Z MISSION_TICK ticks=1634 elapsed=9.849 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:11.649Z MISSION_TICK ticks=1676 elapsed=10.361 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:12.160Z MISSION_TICK ticks=1718 elapsed=10.871 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:12.666Z MISSION_TICK ticks=1753 elapsed=11.377 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:13.170Z MISSION_TICK ticks=1790 elapsed=11.880 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=False
+2026-12-21T08:12:16.049Z MISSION_FINISH reason=end-internal mode=smoke patched=True ticks=1822 elapsed=12.303 created_humans=1000 created_mounts=351 built_humans=1000 built_mounts=351 mode=smoke patched=True agents=1351 max_agents=1351 humans=1000 max_humans=1000 mounts=351 max_mounts=351 others=0 active_humans=1000 api_max=8160 logic_max=8160 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=True
+2026-12-21T08:12:16.050Z ROLLBACK_AFTER_MISSION reason=end-internal rc=0 detail="restored_original_getter old_imm=2040 patched_imm=8160 qword_le=0xCCCCC3000007F8B8" api_after=2040 logic_after=2040 raw_after=B8 F8 07 00 00 C3 CC CC patched=False
+2026-12-21T08:12:17.303Z GAME_END mode=smoke patched=False last_rollback=rc=0 api=2040 logic=2040
+2026-12-21T08:12:20.723Z SUBMODULE_UNLOADED version=fbs-native-spike/3

@@ -1,0 +1,8 @@
+Observed 2026-12-21 (UTC) on the Task 1 investigation host; these are provenance records, not inputs to the probe.
+
+ILSpyCmd 9.1.0.7988
+ICSharpCode.Decompiler 9.1.0.7988
+dotnet 10.0.401
+gcc.exe (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r3) 16.2.0
+GNU objdump (Binutils for MinGW-W64 x86_64, built by Brecht Sanders, r3) 2.47.20260726
+Managed probe compiler: C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe (in-box .NET Framework 4.8, C# 5)

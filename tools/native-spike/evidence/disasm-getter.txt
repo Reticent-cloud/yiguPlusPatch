@@ -1,0 +1,51 @@
+
+D:\software\steam\steamapps\common\Mount & Blade II Bannerlord\bin\Win64_Shipping_Client\TaleWorlds.Native.dll:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+00000001806f9380 <.text+0x6f8380>:
+   1806f9380:	00 48 63             	add    BYTE PTR [rax+0x63],cl
+   1806f9383:	81 b8 1c 00 00 48 8b 	cmp    DWORD PTR [rax+0x4800001c],0x48c2048b
+   1806f938a:	04 c2 48 
+   1806f938d:	89 81 b0 1c 00 00    	mov    DWORD PTR [rcx+0x1cb0],eax
+   1806f9393:	e9 28 02 ef ff       	jmp    0x1805e95c0
+   1806f9398:	c3                   	ret
+   1806f9399:	cc                   	int3
+   1806f939a:	cc                   	int3
+   1806f939b:	cc                   	int3
+   1806f939c:	cc                   	int3
+   1806f939d:	cc                   	int3
+   1806f939e:	cc                   	int3
+   1806f939f:	cc                   	int3
+   1806f93a0:	88 91 14 09 00 00    	mov    BYTE PTR [rcx+0x914],dl
+   1806f93a6:	c3                   	ret
+   1806f93a7:	cc                   	int3
+   1806f93a8:	cc                   	int3
+   1806f93a9:	cc                   	int3
+   1806f93aa:	cc                   	int3
+   1806f93ab:	cc                   	int3
+   1806f93ac:	cc                   	int3
+   1806f93ad:	cc                   	int3
+   1806f93ae:	cc                   	int3
+   1806f93af:	cc                   	int3
+   1806f93b0:	b8 f8 07 00 00       	mov    eax,0x7f8
+   1806f93b5:	c3                   	ret
+   1806f93b6:	cc                   	int3
+   1806f93b7:	cc                   	int3
+   1806f93b8:	cc                   	int3
+   1806f93b9:	cc                   	int3
+   1806f93ba:	cc                   	int3
+   1806f93bb:	cc                   	int3
+   1806f93bc:	cc                   	int3
+   1806f93bd:	cc                   	int3
+   1806f93be:	cc                   	int3
+   1806f93bf:	cc                   	int3
+   1806f93c0:	48 8b c4             	mov    rax,rsp
+   1806f93c3:	48 89 58 08          	mov    QWORD PTR [rax+0x8],rbx
+   1806f93c7:	48 89 68 10          	mov    QWORD PTR [rax+0x10],rbp
+   1806f93cb:	48 89 70 18          	mov    QWORD PTR [rax+0x18],rsi
+   1806f93cf:	48 89 78 20          	mov    QWORD PTR [rax+0x20],rdi
+   1806f93d3:	41 56                	push   r14
+   1806f93d5:	48 81 ec 80 03 00 00 	sub    rsp,0x380
+   1806f93dc:	0f 29 78 d8          	movaps XMMWORD PTR [rax-0x28],xmm7
