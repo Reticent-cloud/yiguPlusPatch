@@ -1,39 +1,41 @@
-# FreeBattleSize 0.1.1（安全回退的实验性托管层构建）
+# FreeBattleSize（原生容量实验分支）
 
-这是《骑马与砍杀2：霸主》v1.4.8.119303 的进程内模组。它通过 Harmony 调整**托管层**的战场人数请求，不修改原生字节、不改游戏 DLL、不改启动器、不写存档。
+《骑马与砍杀2：霸主》v1.4.8.119303 + 衣谷三国整合包环境下的进程内实验模组。目标是在不改存档、不改启动器、不改磁盘上的游戏 DLL 的前提下，突破原版 1000 名士兵的战场人数限制。
 
-> **重要：当前版本没有增加原生容量。** 0.1.0 把托管层请求提高到 1500，实机自定义战斗在部署 1000 名骑兵（1000 人 + 1000 坐骑，共 2000 个 Agent）时发生 `TaleWorlds.Native.dll` 访问冲突崩溃。因此 0.1.1 移除了对 `MaxNumberOfTroopsForMission` 的覆盖，并把可配置上限固定为原版最高的 1000 名士兵，默认也是 1000。
+> **当前状态：实验分支，不是正式发布版。**
+> 0.2.1 原生容量层已在用户实机中两次完整通过 `target_battle_size=1500` 的野战：分别达到 1500 人 + 2 坐骑 / 1502 agent / 23184 ticks，以及 1500 人 + 469 坐骑 / 1969 agent / 15931 ticks，均正常结束战斗返回大地图。更高的 2000/3000/4000 档尚未实机验证；0.2.2 的渲染器内存池扩容仍在等待回归结果。
 
-## 已安装后的使用
+## 版本与回退
 
-1. 启动器里启用 `FreeBattleSize`（它依赖 `Bannerlord.Harmony`，该模块需同时启用）。
-2. 默认请求双方合计 1000 人。进入玩家野战即可生效；设置不写回游戏配置。
-3. 查看 `<游戏目录>/Modules/FreeBattleSize/logs/runtime.log`：`PATCH_OK` 表示模组已加载；`MISSION_TICK` 中的 `humans`、`mounts`、`agents`、`max_agents` 是实测值；`MISSION_FINISH` 表示战斗正常离开。
+- **0.1.1 安全回退**：保留在 git 提交 `985ae2d`。它只调整托管层请求并把上限保持在原版安全值 1000，不改原生字节。当前实验分支的原生层**不是** 0.1.1；若要回到 0.1.1，需要从该提交重新构建/部署，或在启动器禁用本模组并恢复旧构建。
+- **0.2.1（已实机验证 1500 档）**：提交 `9d5d77a`。在游戏主菜单加载完整 1702 条原生补丁，将原生 agent 容量从 2040 提到 8160；托管层把野战请求设为 `target_battle_size`。补丁只存在于进程内存，退出即失效。
+- **0.2.2（候选，未完成实机验证）**：提交 `fd0c7b8`。在 0.2.1 基础上增加三组渲染器内存池扩容，为更高 agent 数准备。缺少原版 patcher 的线程挂起屏障与完整回退，暂不应视为稳定版。
 
-## 调整配置
+## 使用
 
-编辑 `Modules/FreeBattleSize/config.txt`，重启游戏生效：
+1. 启动器启用 `Bannerlord.Harmony` 与 `FreeBattleSize`。不要同时启用 `Limitless` 等修改 Agent 容量的模组。
+2. 编辑 `Modules/FreeBattleSize/config.txt`，重启游戏生效：
 
-```ini
-enabled=true
-target_battle_size=1000
-```
+   ```ini
+   enabled=true
+   target_battle_size=1500
+   ```
 
-- `target_battle_size` 允许 200..1000，越界会被夹到范围内；填 1500 会记录 `CONFIG_RANGE_CLAMP` 并按 1000 运行。
-- `enabled=false` 可随时停用全部补丁，也可直接在启动器禁用本模组。
-- 当前只调整玩家**野战**的托管层请求；攻城/守城/出城迎击的 `_battleSize` 来源不同，本构建没有提高它们。
-- 不要同时启用 `Limitless` 等修改 Agent 容量的模组。
+   `target_battle_size` 允许 200..4000，越界会被夹到范围；**只有 1500 档经过实机完整验证**，更高数值是实验档。`enabled=false` 会跳过原生补丁和托管覆盖。
 
-## 版本说明
+3. 主菜单出现后模块才安装原生补丁。日志位于 `Modules/FreeBattleSize/logs/runtime.log`：`NATIVE_INSTALL rc=0` 表示补丁与自检完成，`MISSION_TICK` 中的 `humans`、`mounts`、`agents`、`max_agents` 是实测值，`MISSION_FINISH` 表示战斗正常结束。
 
-- **0.1.1**：修复 0.1.0 自定义战斗部署时原生崩溃。只保留 `BannerlordConfig.GetRealBattleSize` 的前缀；不再覆盖 `DefaultBattleMissionAgentSpawnLogic.MaxNumberOfTroopsForMission`。有效范围回到原版安全上限 1000。
-- **0.1.0**：首个实验构建；已证实可加载并在自定义战斗生成 Agent，但 1500 请求会越过原生 Agent 容量并崩溃，已弃用。
+## 已知边界
 
-## 从源码重建
+- 实验性原生补丁可能造成崩溃或未定义行为；高人数档请使用备份存档测试，出现异常先用任务管理器结束游戏并恢复已验证版本。
+- 当前验证范围是玩家**野战**；攻城、守城、自定义战斗、多人、开启动画/尸体等其它原版 patcher 特性组合均未验证。
+- 托管层的骑乘占位保护、槽预算与 UI 上限补丁尚未移植；v0.2.2 的内存池提交也缺少线程屏障与完整回退。
+- 不写存档、不改 `BannerlordConfig.txt`、不改启动器配置、不改官方模块文件。运行时仅修改本进程内存中的 `TaleWorlds.Native.dll` 代码/数据，并写入模块自己的 `logs/runtime.log`。
+
+## 构建
 
 ```powershell
-pwsh -File FreeBattleSize/build.ps1
-pwsh -File FreeBattleSize/install.ps1
+pwsh -File FreeBattleSize/build.ps1 -OutputDir <输出目录>
 ```
 
-构建使用 Windows 内置 C# 编译器与已安装的游戏/Harmony 程序集；产物在 `FreeBattleSize/artifacts/FreeBattleSize/` 并带 SHA-256 清单。安装脚本拒绝覆盖已有安装。
+构建使用 Windows 内置 C# 编译器与已安装的游戏/Harmony 程序集，生成托管 `FreeBattleSize.dll`、原生 `FreeBattleSize.Native.dll`、模块清单、默认配置与 SHA-256 `build-manifest.json`。部署到游戏目录属于工作区外写入，应先备份并校验哈希。
