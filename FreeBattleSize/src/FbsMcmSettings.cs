@@ -13,6 +13,7 @@ namespace FreeBattleSize
     public sealed class FreeBattleSizeSettings : AttributeGlobalSettings<FreeBattleSizeSettings>
     {
         private int _targetBattleSize = RuntimeState.Target;
+        private int _siegeBattleSize = RuntimeState.SiegeTarget;
         private bool _playerSkillCapEnabled = RuntimeState.SkillCapEnabled;
 
         public override string Id { get { return "FreeBattleSize"; } }
@@ -22,7 +23,7 @@ namespace FreeBattleSize
 
         [SettingPropertyInteger("目标战场人数", RuntimeState.MinTarget, RuntimeState.MaxTarget, "0",
             Order = 0, RequireRestart = false,
-            HintText = "每方上阵士兵的目标人数，范围 200–4000。1500 与 2000 档已实机验证，更高数值属于实验档。修改会写回本模组的 config.txt，并在下一场野战生效，无需重启游戏；原生容量层仍只在主菜单安装一次。")]
+            HintText = "野战每方上阵士兵的目标人数，范围 200–4000。1500 与 2000 档已实机验证，更高数值属于实验档。修改会写回本模组的 config.txt，并在下一场野战生效，无需重启游戏；原生容量层仍只在主菜单安装一次。")]
         [SettingPropertyGroup("战场人数", GroupOrder = 0)]
         public int TargetBattleSize
         {
@@ -36,6 +37,26 @@ namespace FreeBattleSize
                 if (_targetBattleSize != oldValue || _targetBattleSize != value)
                 {
                     OnPropertyChanged("TargetBattleSize");
+                }
+            }
+        }
+
+        [SettingPropertyInteger("攻城/守城战场人数", RuntimeState.MinTarget, RuntimeState.MaxTarget, "0",
+            Order = 1, RequireRestart = false,
+            HintText = "攻城战、守城战和出城迎击时每方上阵士兵的目标人数，范围 200–4000，默认 1000；可单独设置，例如野战 4000、攻城守城 2000。修改会写回本模组的 config.txt，并在下一场攻城/守城/出城迎击战斗生效，无需重启游戏。")]
+        [SettingPropertyGroup("战场人数", GroupOrder = 0)]
+        public int SiegeBattleSize
+        {
+            get { return _siegeBattleSize; }
+            set
+            {
+                int oldValue = _siegeBattleSize;
+                int applied;
+                RuntimeState.TryApplyUiSiegeTarget(value, out applied);
+                _siegeBattleSize = applied;
+                if (_siegeBattleSize != oldValue || _siegeBattleSize != value)
+                {
+                    OnPropertyChanged("SiegeBattleSize");
                 }
             }
         }
@@ -59,12 +80,17 @@ namespace FreeBattleSize
             }
         }
 
-        internal void ReconcileFromRuntime(int target)
+        internal void ReconcileFromRuntime(int target, int siegeTarget)
         {
             if (_targetBattleSize != target)
             {
                 _targetBattleSize = target;
                 OnPropertyChanged("TargetBattleSize");
+            }
+            if (_siegeBattleSize != siegeTarget)
+            {
+                _siegeBattleSize = siegeTarget;
+                OnPropertyChanged("SiegeBattleSize");
             }
         }
 
@@ -95,13 +121,15 @@ namespace FreeBattleSize
             if (settings == null)
             {
                 RuntimeState.Log("MCM_SETTINGS_NOT_READY target=" + RuntimeState.Target
+                    + " siege_target=" + RuntimeState.SiegeTarget
                     + " skill_cap=" + RuntimeState.SkillCapEnabled
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
-            settings.ReconcileFromRuntime(RuntimeState.Target);
+            settings.ReconcileFromRuntime(RuntimeState.Target, RuntimeState.SiegeTarget);
             settings.ReconcilePlayerSkillCapFromRuntime(RuntimeState.SkillCapEnabled);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
+                + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap=" + RuntimeState.SkillCapEnabled + " format=" + settings.FormatType);
         }
     }

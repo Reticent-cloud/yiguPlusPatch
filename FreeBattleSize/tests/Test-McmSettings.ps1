@@ -7,8 +7,9 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.5 MCM settings page, its config.txt persistence
-# and the player skill-cap patch contract. These do not start Bannerlord or touch the
+# Offline contract tests for the v0.2.6 MCM settings page (field battle size plus a
+# separate siege/defence/sally-out battle size), its config.txt persistence and the
+# player skill-cap patch contract. These do not start Bannerlord or touch the
 # installed mod. Run with Windows PowerShell 5.1 (powershell.exe -File ...): the suite
 # loads the game's Harmony 2.4.2 into the test process, and that Harmony build rejects
 # the CoreCLR host of pwsh 7 (PlatformNotSupportedException). The file is UTF-8 with BOM
@@ -94,6 +95,21 @@ function Set-Field([string]$Name, $Value) {
     $rt.GetField($Name, $static).SetValue($null, $Value)
 }
 function Get-Target { return [int](Get-Field 'Target') }
+function Get-SiegeTarget {
+    $f = $rt.GetField('SiegeTarget', $static)
+    if ($null -eq $f) { return $null }
+    return [int]$f.GetValue($null)
+}
+function Get-SiegeSetting([object]$Settings) {
+    $p = $Settings.GetType().GetProperty('SiegeBattleSize')
+    if ($null -eq $p) { return $null }
+    return [int]$p.GetValue($Settings)
+}
+function Set-SiegeSetting([object]$Settings, [int]$Value) {
+    $p = $Settings.GetType().GetProperty('SiegeBattleSize')
+    if ($null -eq $p) { return }
+    [void]$p.SetValue($Settings, $Value)
+}
 function Get-SkillCapEnabled { return [bool](Get-Field 'SkillCapEnabled') }
 function Invoke-LoadConfig {
     [void]$rt.GetMethod('LoadConfig', $static).Invoke($null, @())
@@ -106,14 +122,16 @@ Check ($references -contains 'TaleWorlds.CampaignSystem' -and $references -conta
 Check ($references -contains 'TaleWorlds.CampaignSystem.ViewModelCollection' -and $references -contains 'TaleWorlds.Core.ViewModelCollection') 'assembly references the view-model collections for the skill sheet and tooltip hooks'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.5-skill-cap') 'runtime version is v0.2.5-skill-cap'
+Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.6-siege-size') 'runtime version is v0.2.6-siege-size'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
+Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
 Check ((Get-SkillCapEnabled)) 'RuntimeState.SkillCapEnabled defaults to true'
 Check (-not [bool](Get-Field 'SkillCapPatched')) 'RuntimeState.SkillCapPatched defaults to false before install'
 
 $s = [Activator]::CreateInstance($settingsType)
 Check ($s.TargetBattleSize -eq 1500) 'new settings object reads runtime default 1500'
+Check ((Get-SiegeSetting $s) -eq 1000) 'new settings object reads runtime siege default 1000'
 Check ($s.PlayerSkillCapEnabled) 'new settings object reads runtime skill-cap default true'
 Check ($s.Id -ceq 'FreeBattleSize') 'MCM settings Id'
 Check ($s.DisplayName -ceq 'FreeBattleSize 战场人数') 'MCM display name'
@@ -132,6 +150,24 @@ if ($integerAttr.Count -eq 1) {
 }
 Check ($groupAttr.Count -eq 1 -and $groupAttr[0].GroupName -ceq '战场人数') 'MCM property group'
 
+$siegeProp = $settingsType.GetProperty('SiegeBattleSize')
+Check ($null -ne $siegeProp -and $siegeProp.PropertyType -eq [int]) 'SiegeBattleSize is an int property'
+$siegeAttr = @()
+$siegeGroupAttr = @()
+if ($null -ne $siegeProp) {
+    $siegeAttr = @($siegeProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyIntegerAttribute' })
+    $siegeGroupAttr = @($siegeProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+}
+Check ($siegeAttr.Count -eq 1) 'siege property has one MCM SettingPropertyInteger attribute'
+if ($siegeAttr.Count -eq 1) {
+    $sa = $siegeAttr[0]
+    Check ($sa.MinValue -eq 200 -and $sa.MaxValue -eq 4000) 'MCM siege range is 200..4000'
+    Check ($sa.DisplayName -ceq '攻城/守城战场人数') 'MCM siege slider label'
+    Check (-not $sa.RequireRestart) 'MCM siege option does not require a restart'
+    Check ($sa.HintText.Contains('1000') -and $sa.HintText.Contains('2000') -and $sa.HintText.Contains('出城迎击') -and $sa.HintText.Contains('config.txt') -and $sa.HintText.Contains('下一场')) 'MCM siege hint states default, sally-out scope, persistence and next-battle effect'
+}
+Check ($siegeGroupAttr.Count -eq 1 -and $siegeGroupAttr[0].GroupName -ceq '战场人数' -and $siegeGroupAttr[0].GroupOrder -eq 0) 'MCM siege property group matches the battlefield-size group'
+
 $skillProp = $settingsType.GetProperty('PlayerSkillCapEnabled')
 Check ($null -ne $skillProp -and $skillProp.PropertyType -eq [bool]) 'PlayerSkillCapEnabled is a bool property'
 $boolAttr = @($skillProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyBoolAttribute' })
@@ -148,12 +184,28 @@ Check ($mcmAsm.GetName().Name -eq 'MCMv5') 'MCMv5 assembly loaded by tests'
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
+Check ($originalText.Contains('# FreeBattleSize 0.2.6')) 'shipped config.txt header names 0.2.6'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
+Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Invoke-LoadConfig
 Check ([bool](Get-Field 'Enabled')) 'shipped config.txt enables the module'
 Check ((Get-Target) -eq 2000) 'shipped config.txt loads target 2000'
+Check ((Get-SiegeTarget) -eq 1000) 'shipped config.txt loads siege target 1000'
 Check ((Get-SkillCapEnabled)) 'shipped config.txt enables the player skill-cap lift'
 Check ((Get-Field 'ModuleRoot') -ceq (Resolve-Path -LiteralPath $installed).Path) 'RuntimeState.ModuleRoot follows moved artifacts'
+
+# --- Load clamps both targets independently --------------------------------
+[IO.File]::WriteAllText($cfg, "enabled=true`r`ntarget_battle_size=9999`r`nsiege_battle_size=1`r`nplayer_skill_cap_enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-Target) -eq 4000) 'config target above range clamps to 4000 on load'
+Check ((Get-SiegeTarget) -eq 200) 'config siege below range clamps to 200 on load'
+$clampLog = Get-LogText $log
+Check ($clampLog.Contains('CONFIG_RANGE_CLAMP key=target_battle_size requested=9999 min=200 max=4000')) 'target clamp log names key and bounds'
+Check ($clampLog.Contains('CONFIG_RANGE_CLAMP key=siege_battle_size requested=1 min=200 max=4000')) 'siege clamp log names key and bounds'
+[IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-Target) -eq 2000 -and (Get-SiegeTarget) -eq 1000) 'restoring shipped config restores both runtime targets'
+
 $s.TargetBattleSize = 1500
 Check ($s.TargetBattleSize -eq 1500) 'UI setter updates bound property to 1500'
 Check ((Get-Target) -eq 1500) 'UI setter publishes 1500 to RuntimeState.Target (next getter read)'
@@ -177,6 +229,38 @@ Check ($s.TargetBattleSize -eq 200 -and (Get-Target) -eq 200 -and (Read-Text $cf
 $s.TargetBattleSize = 2000
 Check ($s.TargetBattleSize -eq 2000 -and (Read-Text $cfg) -ceq $originalText) 'switching back to 2000 restores shipped config bytes'
 Check (-not (Get-LogText $log).Contains('CONFIG_UI_SET_FAILED')) 'no failed-write log during successful round trips'
+
+# --- Siege/defence/sally-out size is a separate persisted setting ----------
+$siegeExpected = $originalText.Replace('siege_battle_size=1000', 'siege_battle_size=2000')
+Set-SiegeSetting $s 2000
+Check ((Get-SiegeSetting $s) -eq 2000) 'UI setter updates the siege property to 2000'
+Check ((Get-SiegeTarget) -eq 2000) 'UI setter publishes 2000 to RuntimeState.SiegeTarget (next getter read)'
+Check ((Get-Target) -eq 2000) 'siege edit leaves the field target untouched at 2000'
+Check ((Read-Text $cfg) -ceq $siegeExpected) 'siege save changes only the siege value and preserves comments/other keys/line endings'
+Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after siege success'
+$siegeLogText = Get-LogText $log
+$expectedSiegeLog = 'SIEGE_CONFIG_UI_SET old=1000 requested=2000 applied=2000 persisted=true path=' + $cfg + ' next_battle=true'
+Check ($siegeLogText.Contains($expectedSiegeLog)) 'siege success log records old/new/persisted/path/next_battle'
+Check ((Get-SiegeSetting ([Activator]::CreateInstance($settingsType))) -eq 2000) 'new settings instance reads updated runtime siege target'
+Set-SiegeSetting $s 200
+Check ((Get-SiegeSetting $s) -eq 200 -and (Get-SiegeTarget) -eq 200 -and (Read-Text $cfg).Contains('siege_battle_size=200')) 'siege lower boundary 200 persists'
+Set-SiegeSetting $s 4000
+Check ((Get-SiegeSetting $s) -eq 4000 -and (Get-SiegeTarget) -eq 4000 -and (Read-Text $cfg).Contains('siege_battle_size=4000')) 'siege upper boundary 4000 persists'
+Set-SiegeSetting $s 5678
+Check ((Get-SiegeSetting $s) -eq 4000 -and (Get-SiegeTarget) -eq 4000 -and (Read-Text $cfg).Contains('siege_battle_size=4000')) 'siege high request clamps to 4000 everywhere'
+Set-SiegeSetting $s 1
+Check ((Get-SiegeSetting $s) -eq 200 -and (Get-SiegeTarget) -eq 200 -and (Read-Text $cfg).Contains('siege_battle_size=200')) 'siege low request clamps to 200 everywhere'
+Set-SiegeSetting $s 2000
+Check ((Get-SiegeSetting $s) -eq 2000 -and (Get-SiegeTarget) -eq 2000 -and (Read-Text $cfg).Contains('siege_battle_size=2000')) 'siege can be set to 2000 again'
+$s.TargetBattleSize = 1800
+Check ($s.TargetBattleSize -eq 1800 -and (Get-Target) -eq 1800 -and (Get-SiegeSetting $s) -eq 2000 -and (Get-SiegeTarget) -eq 2000) 'field edit publishes 1800 without touching siege 2000'
+$both1800 = $originalText.Replace('target_battle_size=2000', 'target_battle_size=1800').Replace('siege_battle_size=1000', 'siege_battle_size=2000')
+Check ((Read-Text $cfg) -ceq $both1800) 'field edit while siege=2000 preserves the siege key and other bytes'
+Set-SiegeSetting $s 1000
+Check ((Get-SiegeSetting $s) -eq 1000 -and (Get-SiegeTarget) -eq 1000 -and (Read-Text $cfg).Contains('target_battle_size=1800') -and (Read-Text $cfg).Contains('siege_battle_size=1000')) 'siege restore to 1000 leaves field 1800 untouched'
+$s.TargetBattleSize = 2000
+Check ($s.TargetBattleSize -eq 2000 -and (Get-Target) -eq 2000 -and (Read-Text $cfg) -ceq $originalText) 'restoring both targets restores shipped config bytes'
+Check (-not (Get-LogText $log).Contains('SIEGE_CONFIG_UI_SET_FAILED')) 'no failed siege-write log during successful round trips'
 
 # --- Skill-cap toggle persists and restores only its own key --------------
 $s.PlayerSkillCapEnabled = $false
@@ -211,6 +295,21 @@ Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files re
 $logText = Get-LogText $log
 Check ($logText.Contains('CONFIG_UI_SET_FAILED old=2000 requested=3000 applied=2000 persisted=false error=')) 'failure log keeps old target and marks persisted=false'
 
+# --- Failed siege write keeps old live siege and old config ----------------
+$beforeSiegeFailure = Read-Text $cfg
+$lock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+try {
+    Set-SiegeSetting $s 3000
+    Check ((Get-SiegeSetting $s) -eq 1000) 'bound siege property stays 1000 after failed write'
+    Check ((Get-SiegeTarget) -eq 1000) 'runtime siege target stays 1000 after failed write'
+} finally {
+    $lock.Dispose()
+}
+Check ((Read-Text $cfg) -ceq $beforeSiegeFailure) 'config bytes unchanged after failed siege write'
+Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after failed siege write'
+Check ((Get-LogText $log).Contains('SIEGE_CONFIG_UI_SET_FAILED old=1000 requested=3000 applied=1000 persisted=false error=')) 'siege failure log keeps old target and marks persisted=false'
+Check ((Get-Target) -eq 2000) 'field target stays 2000 after failed siege write'
+
 # --- Failed skill-cap write keeps old live state and old config ------------
 $beforeSkillFailure = Read-Text $cfg
 $lock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
@@ -234,11 +333,14 @@ try {
     Check ($s.TargetBattleSize -eq 2000 -and (Get-Target) -eq 2000) 'unavailable module root leaves target at 2000'
     $s.PlayerSkillCapEnabled = $false
     Check ($s.PlayerSkillCapEnabled -and (Get-SkillCapEnabled)) 'unavailable module root leaves skill-cap at true'
+    Set-SiegeSetting $s 1700
+    Check ((Get-SiegeSetting $s) -eq 1000 -and (Get-SiegeTarget) -eq 1000) 'unavailable module root leaves siege target at 1000'
 } finally {
     $rootField.SetValue($null, $installed)
 }
 Check ((Get-LogText $log).Contains('CONFIG_UI_SET_REJECTED old=2000 requested=1700 reason=module-root-unavailable')) 'unavailable module root is logged as rejected'
 Check ((Get-LogText $log).Contains('SKILL_CAP_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root skill-cap is logged as rejected'
+Check ((Get-LogText $log).Contains('SIEGE_CONFIG_UI_SET_REJECTED old=1000 requested=1700 reason=module-root-unavailable')) 'unavailable module root siege setting is logged as rejected'
 Check ((Read-Text $cfg) -ceq $beforeFailure) 'rejected write leaves existing config bytes unchanged'
 
 # --- First save with no config.txt creates enabled defaults ----------------
@@ -253,8 +355,9 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.5')) 'created config is enabled with 2500 and v0.2.5 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.6')) 'created config is enabled with 2500 and v0.2.6 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
+    Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ((Get-LogText $freshLog).Contains('CONFIG_UI_SET old=2000 requested=2500 applied=2500 persisted=true')) 'first-save log uses previous in-memory target'
 
     # Missing target key: keep all bytes and append one CRLF line.
@@ -275,6 +378,23 @@ try {
     Check ((Read-Text $freshCfg) -ceq $dupExpected) 'all duplicate/whitespace target lines are replaced, other bytes preserved'
     Check ($s.TargetBattleSize -eq 1900 -and (Get-Target) -eq 1900) 'duplicate-key file update publishes 1900'
     Check (@(Get-AtomicSidecars $fresh).Count -eq 0) 'fresh-module writes leave no temp or backup files'
+
+    # Siege key missing: append only that key, keep CRLF and other lines.
+    [IO.File]::WriteAllText($freshCfg, "# custom header`r`nenabled=true`r`ntarget_battle_size=1500`r`n", [Text.UTF8Encoding]::new($false))
+    Set-SiegeSetting $s 2300
+    Check ((Read-Text $freshCfg) -ceq "# custom header`r`nenabled=true`r`ntarget_battle_size=1500`r`nsiege_battle_size=2300`r`n") 'missing siege key appends one line and preserves comments/other keys'
+    Check ((Get-SiegeSetting $s) -eq 2300 -and (Get-SiegeTarget) -eq 2300) 'missing siege key update publishes 2300'
+    Check ((Get-LogText $freshLog).Contains('SIEGE_CONFIG_UI_SET old=1000 requested=2300 applied=2300 persisted=true path=' + $freshCfg + ' next_battle=true')) 'missing siege key save logs persisted=true with path and previous target'
+
+    # Duplicate whitespace-padded siege keys, LF with mixed CRLF line end, no trailing newline.
+    $siegeDupBefore = "enabled=true`n  siege_battle_size = 1000   `r`n# middle`ntarget_battle_size=1500`nsiege_battle_size=1000"
+    $siegeDupExpected = "enabled=true`n  siege_battle_size = 2200`r`n# middle`ntarget_battle_size=1500`nsiege_battle_size=2200"
+    [IO.File]::WriteAllText($freshCfg, $siegeDupBefore, [Text.UTF8Encoding]::new($false))
+    Set-SiegeSetting $s 2200
+    Check ((Read-Text $freshCfg) -ceq $siegeDupExpected) 'all duplicate/whitespace siege lines are replaced, LF/no-tail bytes preserved'
+    Check ((Get-SiegeSetting $s) -eq 2200 -and (Get-SiegeTarget) -eq 2200) 'duplicate-key siege file update publishes 2200'
+    Check (@(Get-AtomicSidecars $fresh).Count -eq 0) 'siege writes leave no temp or backup files'
+    Check ((Get-LogText $freshLog).Contains('SIEGE_CONFIG_UI_SET old=2300 requested=2200 applied=2200 persisted=true path=' + $freshCfg)) 'fresh siege save logs persisted=true with path'
 
     # Skill-cap key missing: append only that key, keep CRLF and other lines.
     [IO.File]::WriteAllText($freshCfg, "# custom header`r`nenabled=true`r`ntarget_battle_size=1500`r`n", [Text.UTF8Encoding]::new($false))
@@ -307,8 +427,15 @@ $early = [Activator]::CreateInstance($settingsType)
 Check ($early.TargetBattleSize -eq 2000) 'early settings object starts at 2000'
 Check ($early.PlayerSkillCapEnabled) 'early settings object starts with skill-cap true'
 $reconcile = $settingsType.GetMethod('ReconcileFromRuntime', $instance)
-[void]$reconcile.Invoke($early, @(1500))
+$reconcileParams = @($reconcile.GetParameters())
+if ($reconcileParams.Count -eq 2) {
+    [void]$reconcile.Invoke($early, @(1500, 2000))
+} else {
+    [void]$reconcile.Invoke($early, @(1500))
+}
 Check ($early.TargetBattleSize -eq 1500) 'ReconcileFromRuntime adopts loaded target 1500 without writing'
+Check ((Get-SiegeSetting $early) -eq 2000) 'ReconcileFromRuntime adopts loaded siege target 2000 without writing'
+Check ((Get-SiegeTarget) -eq 1000) 'ReconcileFromRuntime leaves runtime siege target unchanged'
 $reconcileSkill = $settingsType.GetMethod('ReconcilePlayerSkillCapFromRuntime', $instance)
 [void]$reconcileSkill.Invoke($early, @($false))
 Check (-not $early.PlayerSkillCapEnabled) 'ReconcilePlayerSkillCapFromRuntime adopts false without writing'
@@ -316,6 +443,82 @@ Check ((Get-SkillCapEnabled)) 'ReconcilePlayerSkillCapFromRuntime leaves runtime
 [void]$reconcileSkill.Invoke($early, @($true))
 Check ($early.PlayerSkillCapEnabled) 'ReconcilePlayerSkillCapFromRuntime adopts true again'
 Check ((Read-Text $cfg) -ceq $originalText) 'reconcile methods are read-only for config.txt'
+
+# --- Managed battle-size prefixes route each battle type to its own target --
+$managedType = $asm.GetType('FreeBattleSize.ManagedPatches', $true)
+Check ($null -ne $managedType) 'ManagedPatches type exists in the built assembly'
+$fieldPrefix = $managedType.GetMethod('GetRealBattleSizePrefix', $static)
+$siegePrefix = $managedType.GetMethod('GetRealBattleSizeForSiegePrefix', $static)
+$sallyPrefix = $managedType.GetMethod('GetRealBattleSizeForSallyOutPrefix', $static)
+Check ($null -ne $fieldPrefix) 'GetRealBattleSizePrefix exists'
+Check ($null -ne $siegePrefix) 'GetRealBattleSizeForSiegePrefix exists'
+Check ($null -ne $sallyPrefix) 'GetRealBattleSizeForSallyOutPrefix exists'
+$prefixPairs = @(
+    @('GetRealBattleSizePrefix', $fieldPrefix),
+    @('GetRealBattleSizeForSiegePrefix', $siegePrefix),
+    @('GetRealBattleSizeForSallyOutPrefix', $sallyPrefix)
+)
+foreach ($pair in $prefixPairs) {
+    $pm = $pair[1]
+    $okShape = $false
+    if ($null -ne $pm) {
+        $ps = @($pm.GetParameters())
+        $okShape = $pm.IsStatic -and ($ps.Count -eq 1) -and ($ps[0].Name -ceq '__result') -and
+            $ps[0].ParameterType.IsByRef -and ($ps[0].ParameterType.GetElementType() -eq [int]) -and ($pm.ReturnType -eq [bool])
+    }
+    Check $okShape ($pair[0] + ' is a static (ref int __result) prefix returning bool')
+}
+$savedManagedEnabled = [bool](Get-Field 'Enabled')
+$savedManagedPatched = [bool](Get-Field 'Patched')
+$savedManagedTarget = Get-Target
+$savedManagedSiege = Get-SiegeTarget
+try {
+    Set-Field 'Target' 4000
+    if ($null -ne $savedManagedSiege) { Set-Field 'SiegeTarget' 2000 }
+    Set-Field 'Patched' $true
+    Set-Field 'Enabled' $true
+    if ($null -ne $fieldPrefix) {
+        $a = [object[]]@(777)
+        $r = [bool]$fieldPrefix.Invoke($null, $a)
+        Check ((-not $r) -and ([int]$a[0] -eq 4000)) 'active field prefix replaces the result with field target 4000'
+    } else { Check $false 'active field prefix replaces the result with field target 4000' }
+    if ($null -ne $siegePrefix) {
+        $a = [object[]]@(777)
+        $r = [bool]$siegePrefix.Invoke($null, $a)
+        Check ((-not $r) -and ([int]$a[0] -eq 2000)) 'active siege prefix returns the separate siege target 2000, not field 4000'
+    } else { Check $false 'active siege prefix returns the separate siege target 2000, not field 4000' }
+    if ($null -ne $sallyPrefix) {
+        $a = [object[]]@(777)
+        $r = [bool]$sallyPrefix.Invoke($null, $a)
+        Check ((-not $r) -and ([int]$a[0] -eq 2000)) 'active sally-out prefix returns the siege target 2000'
+    } else { Check $false 'active sally-out prefix returns the siege target 2000' }
+    Set-Field 'Enabled' $false
+    foreach ($pair in $prefixPairs) {
+        if ($null -eq $pair[1]) { continue }
+        $a = [object[]]@(777)
+        $r = [bool]$pair[1].Invoke($null, $a)
+        Check ($r -and ([int]$a[0] -eq 777)) ($pair[0] + ' passes through the vanilla result when disabled')
+    }
+    Set-Field 'Enabled' $true
+    Set-Field 'Patched' $false
+    foreach ($pair in $prefixPairs) {
+        if ($null -eq $pair[1]) { continue }
+        $a = [object[]]@(777)
+        $r = [bool]$pair[1].Invoke($null, $a)
+        Check ($r -and ([int]$a[0] -eq 777)) ($pair[0] + ' passes through the vanilla result when not marked patched')
+    }
+    Set-Field 'Patched' $true
+    if ($null -ne $siegePrefix) {
+        $a = [object[]]@(777)
+        $r = [bool]$siegePrefix.Invoke($null, $a)
+        Check ((-not $r) -and ([int]$a[0] -eq 2000)) 'siege prefix still returns 2000 after toggles while the field target is 4000'
+    } else { Check $false 'siege prefix still returns 2000 after toggles while the field target is 4000' }
+} finally {
+    Set-Field 'Enabled' $savedManagedEnabled
+    Set-Field 'Patched' $savedManagedPatched
+    Set-Field 'Target' $savedManagedTarget
+    if ($null -ne $savedManagedSiege) { Set-Field 'SiegeTarget' $savedManagedSiege }
+}
 
 # --- Skill-cap patch contract (game assemblies resolved from the bin) -------
 # v0.2.5 attack surface: Yigu's HarmonyTargetGuard protects the vanilla
@@ -512,6 +715,51 @@ if ([IO.File]::Exists($harmonyPath)) {
     $limArgs = [object[]]@($null, 3, $null, $null)
     try { [void]$limitTooltipPostfix.Invoke($null, $limArgs); $limIdleOk = ($null -eq $limArgs[3]) } catch { $limIdleOk = $false }
     Check $limIdleOk 'installed GetLearningLimitTooltipPostfix is inert without a hero'
+
+    # --- ManagedPatches.Install wires all three BannerlordConfig getters ----
+    $mbAsm = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.MountAndBlade' } | Select-Object -First 1
+    if ($null -eq $mbAsm) { $mbAsm = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.MountAndBlade.dll')) }
+    $bannerConfigType = $mbAsm.GetType('TaleWorlds.MountAndBlade.BannerlordConfig', $true)
+    $gField = $bannerConfigType.GetMethod('GetRealBattleSize', $static)
+    $gSiege = $bannerConfigType.GetMethod('GetRealBattleSizeForSiege', $static)
+    $gSally = $bannerConfigType.GetMethod('GetRealBattleSizeForSallyOut', $static)
+    Check ($null -ne $gField -and $null -ne $gSiege -and $null -ne $gSally) 'three vanilla BannerlordConfig battle-size getters exist in the game bin'
+    $managedInstall = $managedType.GetMethod('Install', $static)
+    Check ($null -ne $managedInstall) 'ManagedPatches.Install(Harmony) exists'
+    if ($null -ne $managedInstall -and $null -ne $gField -and $null -ne $gSiege -and $null -ne $gSally) {
+        $bsId = 'freebattlesize.offline-siege-contract'
+        $bsHarmony = [Activator]::CreateInstance($harmonyType, [object[]]@($bsId))
+        $bsSavedEnabled = [bool](Get-Field 'Enabled')
+        $bsSavedPatched = [bool](Get-Field 'Patched')
+        $bsSavedTarget = Get-Target
+        $bsSavedSiege = Get-SiegeTarget
+        try {
+            [void]$managedInstall.Invoke($null, [object[]]@($bsHarmony))
+            Set-Field 'Target' 4000
+            Set-Field 'SiegeTarget' 2000
+            Set-Field 'Patched' $true
+            Set-Field 'Enabled' $true
+            Check ([int]$gField.Invoke($null, @()) -eq 4000) 'installed field getter returns field target 4000'
+            Check ([int]$gSiege.Invoke($null, @()) -eq 2000) 'installed siege getter returns separate siege target 2000'
+            Check ([int]$gSally.Invoke($null, @()) -eq 2000) 'installed sally-out getter returns siege target 2000'
+            foreach ($gp in @(
+                @('GetRealBattleSize', $gField, $fieldPrefix),
+                @('GetRealBattleSizeForSiege', $gSiege, $siegePrefix),
+                @('GetRealBattleSizeForSallyOut', $gSally, $sallyPrefix)
+            )) {
+                $pInfo = $getPatchInfo.Invoke($null, [object[]]@($gp[1]))
+                $ours = @()
+                if ($null -ne $pInfo -and $null -ne $gp[2]) { $ours = @($pInfo.Prefixes | Where-Object { $_.owner -ceq $bsId -and $_.PatchMethod -ceq $gp[2] }) }
+                Check ($null -ne $gp[2] -and $ours.Count -eq 1) ('Harmony reports exactly one installed siege-layer prefix on BannerlordConfig.' + $gp[0])
+            }
+        } finally {
+            try { $bsHarmony.UnpatchAll($bsId) } catch { }
+            Set-Field 'Enabled' $bsSavedEnabled
+            Set-Field 'Patched' $bsSavedPatched
+            Set-Field 'Target' $bsSavedTarget
+            if ($null -ne $bsSavedSiege) { Set-Field 'SiegeTarget' $bsSavedSiege }
+        }
+    }
 }
 
 Write-Host ("RESULT passed=" + $script:Passed + " failed=" + $script:Failed + " testRoot=" + $testRoot)

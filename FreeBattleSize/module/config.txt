@@ -1,9 +1,12 @@
-# FreeBattleSize 0.2.5 native-core with in-game MCM options.
+# FreeBattleSize 0.2.6 native-core with in-game MCM options.
 # enabled=false skips the native instruction patch and the managed override.
 enabled=true
 # Requested soldiers for the player's side in a field battle.
 # Range: 200..4000. 1500 and 2000 are field-tested; higher values are experimental.
 target_battle_size=2000
+# Requested soldiers for the player's side in siege battles, defensive missions, and sally-out sorties.
+# Range: 200..4000. Default: 1000. 2000 is supported but not yet field-tested.
+siege_battle_size=1000
 # Raise the main hero's learning limit to the engine skill table size (1024).
 # Only the player's main hero is affected; companions and AI heroes keep vanilla limits.
 player_skill_cap_enabled=true

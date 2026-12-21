@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.5-skill-cap";
+        internal const string Version = "free-battle-size/0.2.6-siege-size";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -31,6 +31,8 @@ namespace FreeBattleSize
         internal static bool NativeInstalled;
         internal static int NativePatchCount;
         internal static int Target = 1500;
+        // Siege battles, wall defence and sally-out battles read this separate target.
+        internal static int SiegeTarget = 1000;
         // Player-only skill cap lift: learning limit raised to the engine skill table size.
         internal const int SkillCapLimit = 1024;
         internal static bool SkillCapEnabled = true;
@@ -44,6 +46,7 @@ namespace FreeBattleSize
         {
             Enabled = true;
             Target = 1500;
+            SiegeTarget = 1000;
             Patched = false;
             NativeInstalled = false;
             NativePatchCount = 0;
@@ -55,7 +58,7 @@ namespace FreeBattleSize
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 skill_cap=True");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -78,10 +81,23 @@ namespace FreeBattleSize
                     {
                         if (parsedTarget < MinTarget || parsedTarget > MaxTarget)
                         {
-                            Log("CONFIG_RANGE_CLAMP requested=" + parsedTarget.ToString(CultureInfo.InvariantCulture)
+                            Log("CONFIG_RANGE_CLAMP key=target_battle_size requested=" + parsedTarget.ToString(CultureInfo.InvariantCulture)
                                 + " min=" + MinTarget + " max=" + MaxTarget);
                         }
                         Target = Math.Max(MinTarget, Math.Min(MaxTarget, parsedTarget));
+                    }
+                }
+                else if (key == "siege_battle_size")
+                {
+                    int parsedSiegeTarget;
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedSiegeTarget))
+                    {
+                        if (parsedSiegeTarget < MinTarget || parsedSiegeTarget > MaxTarget)
+                        {
+                            Log("CONFIG_RANGE_CLAMP key=siege_battle_size requested=" + parsedSiegeTarget.ToString(CultureInfo.InvariantCulture)
+                                + " min=" + MinTarget + " max=" + MaxTarget);
+                        }
+                        SiegeTarget = Math.Max(MinTarget, Math.Min(MaxTarget, parsedSiegeTarget));
                     }
                 }
                 else if (key == "player_skill_cap_enabled")
@@ -118,12 +134,15 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# FreeBattleSize 0.2.5 native-core with in-game MCM options.\r\n"
+            return "# FreeBattleSize 0.2.6 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
                 + "# Range: 200..4000. 1500 and 2000 are field-tested; higher values are experimental.\r\n"
                 + "target_battle_size=1500\r\n"
+                + "# Requested soldiers for the player's side in siege battles, defensive missions, and sally-out sorties.\r\n"
+                + "# Range: 200..4000. Default: 1000. 2000 is supported but not yet field-tested.\r\n"
+                + "siege_battle_size=1000\r\n"
                 + "# Raise the main hero's learning limit to the engine skill table size (1024).\r\n"
                 + "# Only the player's main hero is affected; companions and AI heroes keep vanilla limits.\r\n"
                 + "player_skill_cap_enabled=true\r\n";
@@ -222,6 +241,40 @@ namespace FreeBattleSize
                 {
                     applied = oldTarget;
                     Log("CONFIG_UI_SET_FAILED old=" + oldTarget + " requested=" + requested
+                        + " applied=" + oldTarget + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
+
+        // Called by the MCM siege-size property setter. Same persist-then-publish
+        // contract as TryApplyUiTarget, with its own key and its own live field.
+        internal static bool TryApplyUiSiegeTarget(int requested, out int applied)
+        {
+            lock (ConfigLock)
+            {
+                int oldTarget = SiegeTarget;
+                int normalized = Math.Max(MinTarget, Math.Min(MaxTarget, requested));
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldTarget;
+                    Log("SIEGE_CONFIG_UI_SET_REJECTED old=" + oldTarget + " requested=" + requested + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "siege_battle_size", normalized.ToString(CultureInfo.InvariantCulture));
+                    SiegeTarget = normalized;
+                    applied = normalized;
+                    Log("SIEGE_CONFIG_UI_SET old=" + oldTarget + " requested=" + requested + " applied=" + normalized
+                        + " persisted=true path=" + path + " next_battle=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldTarget;
+                    Log("SIEGE_CONFIG_UI_SET_FAILED old=" + oldTarget + " requested=" + requested
                         + " applied=" + oldTarget + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
                     return false;
                 }
@@ -359,6 +412,20 @@ namespace FreeBattleSize
 
     internal static class ManagedPatches
     {
+        private static readonly string[] BattleSizeGetters = new string[]
+        {
+            "GetRealBattleSize",
+            "GetRealBattleSizeForSiege",
+            "GetRealBattleSizeForSallyOut"
+        };
+
+        private static readonly string[] BattleSizePrefixes = new string[]
+        {
+            "GetRealBattleSizePrefix",
+            "GetRealBattleSizeForSiegePrefix",
+            "GetRealBattleSizeForSallyOutPrefix"
+        };
+
         // Field battles obtain their requested soldier count here. Returning the configured
         // value changes only process memory; BannerlordConfig on disk is never written.
         internal static bool GetRealBattleSizePrefix(ref int __result)
@@ -366,6 +433,46 @@ namespace FreeBattleSize
             if (!RuntimeState.Enabled || !RuntimeState.Patched) return true;
             __result = RuntimeState.Target;
             return false;
+        }
+
+        // Siege/defensive missions read GetRealBattleSizeForSiege; sally-out sorties read
+        // GetRealBattleSizeForSallyOut. Both intentionally share the separate siege target
+        // and never fall back to the field-battle target.
+        internal static bool GetRealBattleSizeForSiegePrefix(ref int __result)
+        {
+            if (!RuntimeState.Enabled || !RuntimeState.Patched) return true;
+            __result = RuntimeState.SiegeTarget;
+            return false;
+        }
+
+        internal static bool GetRealBattleSizeForSallyOutPrefix(ref int __result)
+        {
+            if (!RuntimeState.Enabled || !RuntimeState.Patched) return true;
+            __result = RuntimeState.SiegeTarget;
+            return false;
+        }
+
+        // A missing getter throws so OnSubModuleLoad disables the managed layer. Earlier
+        // patches from this call stay inert because Patched is only set after success.
+        internal static void Install(Harmony harmony)
+        {
+            if (harmony == null) throw new ArgumentNullException("harmony");
+            for (int i = 0; i < BattleSizeGetters.Length; i++)
+            {
+                MethodInfo getter = AccessTools.Method(typeof(BannerlordConfig), BattleSizeGetters[i]);
+                if (getter == null)
+                {
+                    throw new MissingMethodException("A required Bannerlord 1.4.8 managed getter was not found: BannerlordConfig."
+                        + BattleSizeGetters[i]);
+                }
+                MethodInfo prefixMethod = typeof(ManagedPatches).GetMethod(
+                    BattleSizePrefixes[i], BindingFlags.Static | BindingFlags.NonPublic);
+                if (prefixMethod == null)
+                {
+                    throw new MissingMethodException("FreeBattleSize prefix method missing: " + BattleSizePrefixes[i]);
+                }
+                harmony.Patch(getter, prefix: new HarmonyMethod(prefixMethod));
+            }
         }
 
     }
@@ -384,6 +491,7 @@ namespace FreeBattleSize
                     + System.Diagnostics.Process.GetCurrentProcess().Id
                     + " enabled=" + RuntimeState.Enabled
                     + " target=" + RuntimeState.Target
+                    + " siege_target=" + RuntimeState.SiegeTarget
                     + " skill_cap_enabled=" + RuntimeState.SkillCapEnabled
                     + " mode=native-core-pending");
                 try
@@ -402,22 +510,18 @@ namespace FreeBattleSize
                     return;
                 }
                 _harmony = new Harmony(RuntimeState.HarmonyId);
-                MethodInfo getter = AccessTools.Method(typeof(BannerlordConfig), "GetRealBattleSize");
-                if (getter == null)
-                {
-                    throw new MissingMethodException("A required Bannerlord 1.4.8 managed getter was not found.");
-                }
-                HarmonyMethod prefix = new HarmonyMethod(typeof(ManagedPatches).GetMethod(
-                    "GetRealBattleSizePrefix", BindingFlags.Static | BindingFlags.NonPublic));
-                _harmony.Patch(getter, prefix: prefix);
+                ManagedPatches.Install(_harmony);
                 RuntimeState.Patched = true;
                 RuntimeState.Log("PATCH_OK harmony=" + RuntimeState.HarmonyId
                     + " BannerlordConfig.GetRealBattleSize=>" + RuntimeState.Target
+                    + " BannerlordConfig.GetRealBattleSizeForSiege=>" + RuntimeState.SiegeTarget
+                    + " BannerlordConfig.GetRealBattleSizeForSallyOut=>" + RuntimeState.SiegeTarget
                     + " native_core=installs_at_main_menu"
                     + " max_target=" + RuntimeState.MaxTarget);
                 RuntimeState.Log("CAPACITY_NOTE vanilla_native_pool=" + RuntimeState.ObservedNativeAgentPool
                     + " target_native_pool=" + RuntimeState.NativeAgentCapacity
                     + " target_soldiers=" + RuntimeState.Target
+                    + " siege_target_soldiers=" + RuntimeState.SiegeTarget
                     + " max_target=" + RuntimeState.MaxTarget
                     + " mount_agents_are_additive=true; native install is fail-closed at main menu");
                 // Optional and independently fail-soft: a failed skill patch leaves the
@@ -466,6 +570,7 @@ namespace FreeBattleSize
             }
             RuntimeState.Log("GAME_READY enabled=" + RuntimeState.Enabled + " patched=" + RuntimeState.Patched
                 + " native_installed=" + RuntimeState.NativeInstalled + " target=" + RuntimeState.Target
+                + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap_enabled=" + RuntimeState.SkillCapEnabled
                 + " skill_cap_patched=" + RuntimeState.SkillCapPatched
                 + " skill_cap_limit=" + RuntimeState.SkillCapLimit);
@@ -508,7 +613,8 @@ namespace FreeBattleSize
 
         public override void OnBehaviorInitialize()
         {
-            RuntimeState.Log("MISSION_INIT target=" + RuntimeState.Target + " patched=" + RuntimeState.Patched
+            RuntimeState.Log("MISSION_INIT target=" + RuntimeState.Target + " siege_target=" + RuntimeState.SiegeTarget
+                + " patched=" + RuntimeState.Patched
                 + " native_installed=" + RuntimeState.NativeInstalled
                 + " native_capacity=" + RuntimeState.NativeAgentCapacity
                 + " native_patches=" + RuntimeState.NativePatchCount);
@@ -516,12 +622,12 @@ namespace FreeBattleSize
 
         public override void EarlyStart()
         {
-            RuntimeState.Log("MISSION_EARLY_START target=" + RuntimeState.Target);
+            RuntimeState.Log("MISSION_EARLY_START target=" + RuntimeState.Target + " siege_target=" + RuntimeState.SiegeTarget);
         }
 
         public override void AfterStart()
         {
-            RuntimeState.Log("MISSION_AFTER_START target=" + RuntimeState.Target);
+            RuntimeState.Log("MISSION_AFTER_START target=" + RuntimeState.Target + " siege_target=" + RuntimeState.SiegeTarget);
         }
 
         public override void OnAgentCreated(Agent agent)
@@ -642,6 +748,7 @@ namespace FreeBattleSize
                     + " vanilla_agent_limit=" + DefaultBattleMissionAgentSpawnLogic.MaxNumberOfAgentsForMission
                     + " managed_troop_ceiling=" + DefaultBattleMissionAgentSpawnLogic.MaxNumberOfTroopsForMission
                     + " configured_target=" + RuntimeState.Target
+                    + " configured_siege_target=" + RuntimeState.SiegeTarget
                     + " mission_mode=" + mission.Mode.ToString()
                     + " is_field_battle=" + mission.IsFieldBattle
                     + " is_naval_battle=" + mission.IsNavalBattle
