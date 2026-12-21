@@ -103,3 +103,17 @@
 2. 查看 `Modules\FreeBattleSize\logs\runtime.log` 末尾应出现：`SUBMODULE_LOAD version=free-battle-size/0.2.5-skill-cap ... skill_cap_enabled=True`、`SKILL_CAP_PATCH_OK harmony=freebattlesize.experimental.v0 method=HeroDeveloper.GetFocusFactor max=1024 scope=main-hero-only enabled=True`、三条 `SKILL_CAP_UI_PATCH_OK target=...`。若出现 `SKILL_CAP_PATCH_FAILED` 或 `SKILL_CAP_UI_PATCH_FAILED` 请把该行及上下文发回。
 3. 打开角色技能面板看已到 330 的技能：上限应显示为 1024（不再是 330），学习率不应因超限被罚到 0；随后用该技能打一场战斗或训练，确认经验继续增长并升级。
 4. 可选：在 MCM 设置里临时关闭再开启 `突破玩家技能上限`，确认无需重启即时生效；若出现异常，把最新日志与该存档的复现步骤发回。
+
+## 8. 实机反馈（追加，2026-12-21 晚；v0.2.5 首次实机）
+
+用户反馈：“刚刚打完仗了，玩起来正常”。随后只读检查安装目录 `Modules\FreeBattleSize\logs\runtime.log`（最后写入 2026-12-21 19:22:33 本地时间；UTC 记录如下）与 `config.txt`：
+
+- 加载：`2026-12-21T11:14:21.163Z SUBMODULE_LOAD version=free-battle-size/0.2.5-skill-cap pid=8632 enabled=True target=2000 skill_cap_enabled=True mode=native-core-pending`；`11:14:21.168Z SKILL_CAP_PATCH_OK harmony=freebattlesize.experimental.v0 method=HeroDeveloper.GetFocusFactor max=1024 scope=main-hero-only enabled=True`；`11:14:21.171Z/173Z/174Z` 三条 `SKILL_CAP_UI_PATCH_OK target=SkillVM.RefreshWithCurrentValues` / `CampaignUIHelper.GetLearningRateTooltip` / `CampaignUIHelper.GetLearningLimitTooltip`。
+- 原生层与就绪：`11:14:26.464Z NATIVE_LOADED ... abi=1 patch_count=1702 native_capacity=8160`；`11:14:26.468Z NATIVE_INSTALL rc=0 patch_count=1702 native_capacity=8160 failed_index=-1 failed_stage=0`；`11:14:26.469Z GAME_READY enabled=True patched=True native_installed=True target=2000 skill_cap_enabled=True skill_cap_patched=True skill_cap_limit=1024`。
+- MCM 目标人数实机生效：`11:15:05.391Z` 至 `11:15:06.833Z` 之间多次 `CONFIG_UI_SET old=.. requested=.. applied=.. persisted=true path=...\FreeBattleSize\config.txt next_battle=true`（用户拖动设置，最终 `old=3970 requested=4000 applied=4000 persisted=true`）。`config.txt` 现为 `enabled=true`、`target_battle_size=4000`、`player_skill_cap_enabled=true`。本次会话无 `SKILL_CAP_UI_SET` 行（未切换技能开关）。
+- 野战：`11:15:16.253Z MISSION_TICK ticks=1 ... configured_target=4000 mission_mode=Deployment is_field_battle=True is_naval_battle=False`；整场 11964 ticks；`11:22:33.864Z MISSION_FINISH reason=end-internal ticks=11964 elapsed=374.154 created_humans=5637 created_mounts=1191 agents=1806 max_agents=4857 humans=1596 max_humans=4000 mounts=210 max_mounts=857 others=0 active_humans=1596 vanilla_agent_limit=8160 managed_troop_ceiling=4080 configured_target=4000 mission_mode=Battle is_field_battle=True is_naval_battle=False mission_ended=True patch_kept_for_next_battle=true`。整场日志（426 条 MISSION_TICK 中实际 11964 ticks 的采样行 + 其它事件）无任何 `SKILL_CAP_PATCH_FAILED` / `SKILL_CAP_UI_PATCH_FAILED` / `SKILL_CAP_*ERROR` / `CONFIG_UI_SET_FAILED`。
+- 结论（截至本节）：v0.2.5 在真实游戏会话中成功加载并安装 1 个玩法 postfix + 3 个 UI postfix；原生容量层 1702 条补丁正常安装；MCM 目标人数从 2000 经界面改到 4000 原子持久化并在未重启的下一场野战以 `configured_target=4000` 生效；该场达到 `max_humans=4000`、`max_agents=4857`（`created_humans=5637` 被纪律性上限截到 4000），约 374 秒后正常结束（`end-internal`），返回大地图后未出现卸载异常；用户反馈玩法正常。这是目前最高人数档位的一场实机野战（此前最高记录为 v0.2.2 的 2000 档两场短场次），4000 档仅此一场，长时/多次稳定性仍未知。
+- 仍未直接确认：运行中衣谷守卫执行后四个钩子是否仍全部保留（无守卫日志/运行时检查）；技能面板上限是否显示 1024 及超限后的学习率数值（无截图）；某个 330 技能是否实际继续获得经验并升级（本模组日志不记录技能值；用户“玩起来正常”是体验反馈，非数值证据）；技能开关的实机切换效果。`runtime.log` 目前未含 `SUBMODULE_UNLOADED` 行（游戏会话可能仍打开）。
+
+只读检查中未修改游戏文件或配置；本次仅追加本文档与模块 README 说明。
+追加说明：本次把更新后的模块 README（加入实机反馈）同步复制到安装目录；更新后 README.md 为 14716 字节，SHA-256 `CE50D69A4A263441283C50E6166A5249C41EDF10FF214F3AD3289EF37F210423`。第 5 节表中的 README 哈希是首次部署时（实机反馈记录之前）的值。重新运行离线套件仍为 `RESULT passed=145 failed=0`（exit 0）。
