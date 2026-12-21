@@ -14,7 +14,17 @@ New-Item -ItemType Directory -Path $binOut -Force | Out-Null
 foreach ($leaf in @('SubModule.xml', 'config.txt')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "module\$leaf") -Destination (Join-Path $OutputDir $leaf) -Force
 }
-$null = [xml](Get-Content -LiteralPath (Join-Path $OutputDir 'SubModule.xml') -Raw -Encoding UTF8)
+$manifestPath = Join-Path $OutputDir 'SubModule.xml'
+$manifestXml = [xml](Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8)
+# The launcher parses <Version> with System.Version after removing the leading "v".
+# A SemVer suffix such as "-experimental" makes module discovery fail with
+# "Input string was not in a correct format" before any managed assembly loads.
+$versionText = [string]$manifestXml.Module.Version.value
+$parsedVersion = $null
+if ($versionText -notmatch '^v\d+(\.\d+){1,3}$' -or
+    -not [Version]::TryParse($versionText.TrimStart('v'), [ref]$parsedVersion)) {
+    throw "Invalid SubModule.xml Version '$versionText': use a numeric dotted version such as v0.1.0 (no prerelease suffix)."
+}
 
 $gameBin = Join-Path $GameDir 'bin\Win64_Shipping_Client'
 $harmony = Join-Path $GameDir 'Modules\Bannerlord.Harmony\bin\Win64_Shipping_Client\0Harmony.dll'
