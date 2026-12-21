@@ -7,9 +7,10 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.7 MCM settings page (field battle size plus a
+# Offline contract tests for the v0.2.8 MCM settings page (field battle size plus a
 # separate siege/defence/sally-out battle size), its config.txt persistence, the
-# player skill-cap patch contract and the player riding-maneuver cap patch contract.
+# player skill-cap patch contract, the player riding-maneuver cap patch contract
+# and the rider-removed mount-death patch contract.
 # These do not start Bannerlord or touch the
 # installed mod. Run with Windows PowerShell 5.1 (powershell.exe -File ...): the suite
 # loads the game's Harmony 2.4.2 into the test process, and that Harmony build rejects
@@ -132,7 +133,7 @@ Check ($references -contains 'TaleWorlds.CampaignSystem' -and $references -conta
 Check ($references -contains 'TaleWorlds.CampaignSystem.ViewModelCollection' -and $references -contains 'TaleWorlds.Core.ViewModelCollection') 'assembly references the view-model collections for the skill sheet and tooltip hooks'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.7-riding-cap') 'runtime version is v0.2.7-riding-cap'
+Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.8-mount-death') 'runtime version is v0.2.8-mount-death'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -238,7 +239,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# FreeBattleSize 0.2.7')) 'shipped config.txt header names 0.2.7'
+Check ($originalText.Contains('# FreeBattleSize 0.2.8')) 'shipped config.txt header names 0.2.8'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -505,7 +506,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.7')) 'created config is enabled with 2500 and v0.2.7 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.8')) 'created config is enabled with 2500 and v0.2.8 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1130,6 +1131,260 @@ if ([IO.File]::Exists($harmonyPath)) {
             if ($null -ne $afterUninstallInfo) { $afterUninstallOurs = @($afterUninstallInfo.Prefixes | Where-Object { $_.owner -ceq $rideId }) }
             Check ($afterUninstallOurs.Count -eq 0) 'UnpatchAll removes the riding contract prefixes'
         }
+    }
+}
+
+# --- Mount death on rider removal contract (v0.2.8) ------------------------
+$killMountField = $rt.GetField('KillMountOnRiderDeath', $static)
+$mountDeathPatchedField = $rt.GetField('MountDeathPatched', $static)
+Check ($null -ne $killMountField) 'RuntimeState.KillMountOnRiderDeath exists'
+Check ($null -ne $mountDeathPatchedField) 'RuntimeState.MountDeathPatched exists'
+$rootField.SetValue($null, $installed)
+$logField.SetValue($null, $log)
+[IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'RuntimeState.KillMountOnRiderDeath defaults to true'
+Check (-not [bool](Get-RideField 'MountDeathPatched')) 'RuntimeState.MountDeathPatched defaults to false before install'
+
+$killProp = $settingsType.GetProperty('KillMountOnRiderDeath')
+$hasKillUI = ($null -ne $killProp)
+Check ($hasKillUI -and $killProp.PropertyType -eq [bool]) 'KillMountOnRiderDeath is a bool MCM property'
+if ($hasKillUI) {
+    $killBoolAttr = @($killProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyBoolAttribute' })
+    $killGroupAttr = @($killProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+    Check ($killBoolAttr.Count -eq 1) 'mount-death toggle has one MCM SettingPropertyBool attribute'
+    if ($killBoolAttr.Count -eq 1) {
+        $kb = $killBoolAttr[0]
+        Check ($kb.DisplayName -ceq '骑手退场时坐骑一并阵亡') 'MCM mount-death toggle label'
+        Check (-not $kb.RequireRestart) 'MCM mount-death toggle does not require a restart'
+        Check ($kb.HintText.Contains('阵亡') -and $kb.HintText.Contains('击晕') -and $kb.HintText.Contains('所有骑兵') -and $kb.HintText.Contains('包括玩家') -and $kb.HintText.Contains('关闭') -and $kb.HintText.Contains('原版') -and $kb.HintText.Contains('config.txt') -and $kb.HintText.Contains('下一场') -and $kb.HintText.Contains('无需重启')) 'MCM mount-death hint states scope, terminal states, persistence and restart policy'
+    }
+    Check ($killGroupAttr.Count -eq 1 -and $killGroupAttr[0].GroupName -ceq '坐骑处理' -and $killGroupAttr[0].GroupOrder -eq 3) 'MCM mount-death property group'
+    $newKillSettings = [Activator]::CreateInstance($settingsType)
+    Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
+}
+
+Check ($originalText.Contains('# FreeBattleSize 0.2.8')) 'shipped config.txt header names 0.2.8'
+Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
+Invoke-LoadConfig
+Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
+
+# --- Mount-death config parsing, fallback and persistence -------------------
+[IO.File]::WriteAllText($cfg, $originalText.Replace('kill_mount_on_rider_death=true', 'kill_mount_on_rider_death=false'), [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'KillMountOnRiderDeath') -eq $false) 'config kill_mount_on_rider_death=false disables the feature'
+[IO.File]::WriteAllText($cfg, $originalText.Replace('kill_mount_on_rider_death=true', 'kill_mount_on_rider_death=not-a-bool'), [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'invalid mount-death config value falls back to true'
+[IO.File]::WriteAllText($cfg, $originalText.Replace("kill_mount_on_rider_death=true`r`n", ''), [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death key keeps the default true'
+[IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+$mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
+$mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
+Check ($mountDefaultText.StartsWith('# FreeBattleSize 0.2.8') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.8 header'
+
+$setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
+Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
+$mountUiReady = ($hasKillUI -and $null -ne $setKillMethod)
+if ($mountUiReady) {
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $kSettings = [Activator]::CreateInstance($settingsType)
+    $kSettings.KillMountOnRiderDeath = $false
+    $killOffText = $originalText.Replace('kill_mount_on_rider_death=true', 'kill_mount_on_rider_death=false')
+    Check (-not $kSettings.KillMountOnRiderDeath -and (Get-RideField 'KillMountOnRiderDeath') -eq $false) 'UI mount-death toggle publishes false to runtime'
+    Check ((Read-Text $cfg) -ceq $killOffText) 'mount-death UI off changes only its own value and preserves comments/line endings'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after mount-death toggle success'
+    Check ((Get-LogText $log).Contains('MOUNT_DEATH_UI_SET old=true requested=false applied=false persisted=true path=' + $cfg + ' next_battle=true')) 'mount-death success log records old/new/persisted/path/next_battle'
+    Check (-not ([Activator]::CreateInstance($settingsType)).KillMountOnRiderDeath) 'new settings object reads updated runtime mount-death toggle'
+    $kSettings.TargetBattleSize = 1800
+    Check ((Read-Text $cfg) -ceq $killOffText.Replace('target_battle_size=2000', 'target_battle_size=1800')) 'target edit preserves kill_mount_on_rider_death=false'
+    $kSettings.TargetBattleSize = 2000
+    Check ((Read-Text $cfg) -ceq $killOffText) 'target round trip preserves kill_mount_on_rider_death=false bytes'
+    $kSettings.KillMountOnRiderDeath = $true
+    Check ($kSettings.KillMountOnRiderDeath -and (Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Read-Text $cfg) -ceq $originalText) 'mount-death toggle back to true restores shipped config bytes'
+
+    # Missing key: the UI appends it without rewriting unrelated lines.
+    [IO.File]::WriteAllText($cfg, "enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $kMissing = [Activator]::CreateInstance($settingsType)
+    $kMissing.KillMountOnRiderDeath = $false
+    Check ((Read-Text $cfg) -ceq "enabled=true`r`nkill_mount_on_rider_death=false`r`n") 'missing mount-death key is appended once with lowercase false'
+    Check (-not $kMissing.KillMountOnRiderDeath -and (Get-RideField 'KillMountOnRiderDeath') -eq $false) 'missing mount-death key update publishes false'
+
+    # A failed write keeps both the bound value and the live runtime value.
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $lock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $kFail = [Activator]::CreateInstance($settingsType)
+        $kFail.KillMountOnRiderDeath = $false
+        Check ($kFail.KillMountOnRiderDeath -and (Get-RideField 'KillMountOnRiderDeath') -eq $true) 'failed mount-death write leaves toggle/runtime true'
+    } finally {
+        $lock.Dispose()
+    }
+    Check ((Read-Text $cfg) -ceq $originalText) 'failed mount-death write leaves existing config bytes unchanged'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after failed mount-death write'
+    Check ((Get-LogText $log).Contains('MOUNT_DEATH_UI_SET_FAILED old=true requested=false applied=true persisted=false error=')) 'mount-death failure log keeps old value and marks persisted=false'
+
+    # Missing module root is rejected before any disk access.
+    $beforeKillReject = Read-Text $cfg
+    $rootField.SetValue($null, '')
+    try {
+        $kReject = [Activator]::CreateInstance($settingsType)
+        $kReject.KillMountOnRiderDeath = $false
+        Check ($kReject.KillMountOnRiderDeath -and (Get-RideField 'KillMountOnRiderDeath') -eq $true) 'unavailable module root leaves mount-death toggle at true'
+    } finally {
+        $rootField.SetValue($null, $installed)
+    }
+    Check ((Read-Text $cfg) -ceq $beforeKillReject) 'rejected mount-death write leaves config bytes unchanged'
+    Check ((Get-LogText $log).Contains('MOUNT_DEATH_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root mount-death is logged as rejected'
+}
+
+# --- First save with no config.txt ships the mount-death default ------------
+$freshMount = Join-Path $testRoot 'fresh-mount-death'
+[void][IO.Directory]::CreateDirectory($freshMount)
+$freshMountCfg = Join-Path $freshMount 'config.txt'
+$rootField.SetValue($null, $freshMount)
+$logField.SetValue($null, (Join-Path $freshMount 'logs\runtime.log'))
+try {
+    if ($hasKillUI) {
+        $kFresh = [Activator]::CreateInstance($settingsType)
+        $kFresh.TargetBattleSize = 2500
+        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.8'
+        if ([IO.File]::Exists($freshMountCfg)) {
+            $freshMountText = Read-Text $freshMountCfg
+            Check ($freshMountText.StartsWith('# FreeBattleSize 0.2.8') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.8 header'
+        }
+    }
+} finally {
+    $rootField.SetValue($null, $installed)
+    $logField.SetValue($null, $log)
+}
+
+# --- Reconcile reads runtime without writing disk ---------------------------
+$reconcileKill = $settingsType.GetMethod('ReconcileKillMountOnRiderDeathFromRuntime', $instance)
+Check ($null -ne $reconcileKill) 'ReconcileKillMountOnRiderDeathFromRuntime(bool) exists'
+if ($mountUiReady -and $null -ne $reconcileKill) {
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $kReconcile = [Activator]::CreateInstance($settingsType)
+    $reconcileBefore = Read-Text $cfg
+    [void]$reconcileKill.Invoke($kReconcile, [object[]]@($false))
+    Check ((-not $kReconcile.KillMountOnRiderDeath) -and (Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Read-Text $cfg) -ceq $reconcileBefore) 'ReconcileKillMountOnRiderDeathFromRuntime(false) updates only the settings object'
+    [void]$reconcileKill.Invoke($kReconcile, [object[]]@($true))
+    Check ($kReconcile.KillMountOnRiderDeath -and (Read-Text $cfg) -ceq $reconcileBefore) 'ReconcileKillMountOnRiderDeathFromRuntime(true) restores the settings object without disk writes'
+}
+
+# --- Pure policy helpers and the real Harmony hook on Mission.OnAgentRemoved -
+$mountDeathType = $asm.GetType('FreeBattleSize.MountDeathPatches', $false)
+Check ($null -ne $mountDeathType) 'MountDeathPatches type exists in the built assembly'
+if ($null -ne $mountDeathType) {
+    $agentStateType = $coreAsm.GetType('TaleWorlds.Core.AgentState', $true)
+    $terminalState = $mountDeathType.GetMethod('IsTerminalRiderState', $static)
+    $shouldQueue = $mountDeathType.GetMethod('ShouldQueueMount', $static)
+    $shouldKill = $mountDeathType.GetMethod('ShouldKillQueuedMount', $static)
+    Check ($null -ne $terminalState) 'IsTerminalRiderState(AgentState) exists'
+    Check ($null -ne $shouldQueue) 'ShouldQueueMount(bool,bool,bool,bool) exists'
+    Check ($null -ne $shouldKill) 'ShouldKillQueuedMount(bool,bool,bool,bool,bool) exists'
+    if ($null -ne $terminalState) {
+        foreach ($terminalName in @('Killed', 'Unconscious')) {
+            $stateValue = [Enum]::Parse($agentStateType, $terminalName)
+            Check ([bool]$terminalState.Invoke($null, [object[]]@($stateValue))) ('IsTerminalRiderState treats ' + $terminalName + ' as terminal')
+        }
+        foreach ($nonTerminalName in @('Active', 'Routed')) {
+            $stateValue = [Enum]::Parse($agentStateType, $nonTerminalName)
+            Check (-not [bool]$terminalState.Invoke($null, [object[]]@($stateValue))) ('IsTerminalRiderState ignores ' + $nonTerminalName)
+        }
+    }
+    if ($null -ne $shouldQueue) {
+        $queueCases = @(
+            @($true, $true, $true, $true, $true, 'enabled human terminal rider with mount queues'),
+            @($false, $true, $true, $true, $false, 'disabled feature never queues'),
+            @($true, $false, $true, $true, $false, 'non-human rider never queues'),
+            @($true, $true, $false, $true, $false, 'non-terminal rider state never queues'),
+            @($true, $true, $true, $false, $false, 'rider without a mount never queues')
+        )
+        foreach ($qc in $queueCases) {
+            $got = [bool]$shouldQueue.Invoke($null, [object[]]@([bool]$qc[0], [bool]$qc[1], [bool]$qc[2], [bool]$qc[3]))
+            Check ($got -eq [bool]$qc[4]) ('ShouldQueueMount: ' + $qc[5])
+        }
+    }
+    if ($null -ne $shouldKill) {
+        $killCases = @(
+            @($true, $true, $true, $true, $false, $true, 'enabled live same-mission unridden mount dies'),
+            @($false, $true, $true, $true, $false, $false, 'disabled feature never kills a queued mount'),
+            @($true, $false, $true, $true, $false, $false, 'a different or finished mission never kills'),
+            @($true, $true, $false, $true, $false, $false, 'inactive mount is skipped'),
+            @($true, $true, $true, $false, $false, $false, 'already dead mount is skipped'),
+            @($true, $true, $true, $true, $true, $false, 'mount ridden by another living rider is skipped')
+        )
+        foreach ($kc in $killCases) {
+            $got = [bool]$shouldKill.Invoke($null, [object[]]@([bool]$kc[0], [bool]$kc[1], [bool]$kc[2], [bool]$kc[3], [bool]$kc[4]))
+            Check ($got -eq [bool]$kc[5]) ('ShouldKillQueuedMount: ' + $kc[6])
+        }
+    }
+    $flusher = $mountDeathType.GetMethod('FlushPending', $static)
+    $resetMount = $mountDeathType.GetMethod('Reset', $static)
+    $pendingProp = $mountDeathType.GetProperty('PendingCount', $static)
+    Check ($null -ne $flusher -and $null -ne $resetMount -and $null -ne $pendingProp) 'FlushPending/Reset/PendingCount diagnostics exist'
+    if ($null -ne $resetMount) { [void]$resetMount.Invoke($null, @()) }
+    if ($null -ne $pendingProp) { Check ([int]$pendingProp.GetValue($null) -eq 0) 'Reset leaves no pending mounts' }
+    if ($null -ne $flusher) {
+        try { [void]$flusher.Invoke($null, @()); $emptyFlushOk = $true } catch { $emptyFlushOk = $false }
+        Check $emptyFlushOk 'FlushPending is a no-op with an empty queue'
+    }
+    $postfix = $mountDeathType.GetMethod('OnAgentRemovedPostfix', $static)
+    Check ($null -ne $postfix) 'OnAgentRemovedPostfix exists'
+    if ($null -ne $postfix) {
+        $postfixParams = @($postfix.GetParameters())
+        Check ($postfixParams.Count -eq 2 -and $postfixParams[0].Name -ceq 'affectedAgent' -and $postfixParams[0].ParameterType -eq $agentType -and $postfixParams[1].Name -ceq 'agentState' -and $postfixParams[1].ParameterType -eq $agentStateType) 'OnAgentRemovedPostfix consumes the Mission.OnAgentRemoved affectedAgent/agentState subset'
+    }
+    $mountInstall = $mountDeathType.GetMethod('TryInstall', $static)
+    Check ($null -ne $mountInstall) 'MountDeathPatches.TryInstall(Harmony) exists'
+    $missionType = $mbAsm.GetType('TaleWorlds.MountAndBlade.Mission', $true)
+    $onRemovedTarget = $missionType.GetMethod('OnAgentRemoved', $instance)
+    Check ($null -ne $onRemovedTarget -and @($onRemovedTarget.GetParameters()).Count -eq 4) 'Mission.OnAgentRemoved(Agent,Agent,AgentState,KillingBlow) exists'
+    if ($null -ne $mountInstall -and $null -ne $onRemovedTarget) {
+        $mountId = 'freebattlesize.offline-mount-death-contract'
+        $mountHarmony = [Activator]::CreateInstance($harmonyType, [object[]]@($mountId))
+        $mountSavedEnabled = [bool](Get-Field 'Enabled')
+        $mountSavedKill = (Get-RideField 'KillMountOnRiderDeath')
+        $mountSavedPatched = [bool](Get-RideField 'MountDeathPatched')
+        try {
+            Set-Field 'Enabled' $true
+            if ($null -ne $killMountField) { $killMountField.SetValue($null, $true) }
+            $mountedOk = [bool]$mountInstall.Invoke($null, [object[]]@($mountHarmony))
+            Check ($mountedOk -and [bool](Get-RideField 'MountDeathPatched')) 'TryInstall reports success and marks MountDeathPatched'
+            $mountLog = Get-LogText $log
+            Check ($mountLog.Contains('MOUNT_DEATH_PATCH_OK harmony=' + $mountId + ' target=Mission.OnAgentRemoved')) 'MOUNT_DEATH_PATCH_OK records harmony and target'
+            $mountInfo = $getPatchInfo.Invoke($null, [object[]]@($onRemovedTarget))
+            $ourMountPostfixes = @()
+            if ($null -ne $mountInfo) { $ourMountPostfixes = @($mountInfo.Postfixes | Where-Object { $_.owner -ceq $mountId -and $_.PatchMethod -ceq $postfix }) }
+            Check ($ourMountPostfixes.Count -eq 1) 'Harmony reports exactly one installed FreeBattleSize postfix on Mission.OnAgentRemoved'
+            if ($null -ne $postfix -and $null -ne $terminalState) {
+                $killState = [Enum]::Parse($agentStateType, 'Killed')
+                try { [void]$postfix.Invoke($null, [object[]]@($null, $killState)); $idlePostfixOk = $true } catch { $idlePostfixOk = $false }
+                Check $idlePostfixOk 'installed OnAgentRemovedPostfix is inert for a null affectedAgent'
+                Check (-not (Get-LogText $log).Contains('MOUNT_DEATH_QUEUE_ERROR')) 'idle postfix calls never log MOUNT_DEATH_QUEUE_ERROR'
+                if ($null -ne $pendingProp) { Check ([int]$pendingProp.GetValue($null) -eq 0) 'idle postfix calls enqueue nothing' }
+                try { [void]$flusher.Invoke($null, @()); $idleFlushOk = $true } catch { $idleFlushOk = $false }
+                Check $idleFlushOk 'FlushPending stays inert when no live queued mount exists'
+                Check (-not (Get-LogText $log).Contains('MOUNT_DEATH_KILL_ERROR')) 'empty flush never logs MOUNT_DEATH_KILL_ERROR'
+            }
+        } finally {
+            try { $mountHarmony.UnpatchAll($mountId) } catch { }
+            if ($null -ne $resetMount) { [void]$resetMount.Invoke($null, @()) }
+            Set-Field 'Enabled' $mountSavedEnabled
+            if ($null -ne $killMountField -and $null -ne $mountSavedKill) { $killMountField.SetValue($null, $mountSavedKill) }
+            if ($null -ne $mountDeathPatchedField -and $null -ne $mountSavedPatched) { $mountDeathPatchedField.SetValue($null, $mountSavedPatched) }
+        }
+        $afterMountInfo = $getPatchInfo.Invoke($null, [object[]]@($onRemovedTarget))
+        $afterMountOurs = @()
+        if ($null -ne $afterMountInfo) { $afterMountOurs = @($afterMountInfo.Postfixes | Where-Object { $_.owner -ceq $mountId }) }
+        Check ($afterMountOurs.Count -eq 0) 'UnpatchAll removes the mount-death postfix from Mission.OnAgentRemoved'
     }
 }
 

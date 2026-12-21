@@ -17,6 +17,7 @@ namespace FreeBattleSize
         private bool _playerSkillCapEnabled = RuntimeState.SkillCapEnabled;
         private bool _playerRidingCapEnabled = RuntimeState.RidingCapEnabled;
         private int _playerRidingCap = RuntimeState.RidingCap;
+        private bool _killMountOnRiderDeath = RuntimeState.KillMountOnRiderDeath;
 
         public override string Id { get { return "FreeBattleSize"; } }
         public override string DisplayName { get { return "FreeBattleSize 战场人数"; } }
@@ -121,6 +122,25 @@ namespace FreeBattleSize
             }
         }
 
+        [SettingPropertyBool("骑手退场时坐骑一并阵亡", Order = 0, RequireRestart = false,
+            HintText = "开启后，骑手阵亡或被击晕退场时，其坐骑会在下一任务刻（最迟约一帧后）被一并杀死，避免无主马匹继续消耗性能。对所有骑兵生效（包括玩家）；主动下马、溃逃或仍被其他骑手骑乘的马匹不受影响。关闭后保持原版/衣谷行为。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
+        [SettingPropertyGroup("坐骑处理", GroupOrder = 3)]
+        public bool KillMountOnRiderDeath
+        {
+            get { return _killMountOnRiderDeath; }
+            set
+            {
+                bool oldValue = _killMountOnRiderDeath;
+                bool applied;
+                RuntimeState.TryApplyUiKillMountOnRiderDeath(value, out applied);
+                _killMountOnRiderDeath = applied;
+                if (_killMountOnRiderDeath != oldValue || _killMountOnRiderDeath != value)
+                {
+                    OnPropertyChanged("KillMountOnRiderDeath");
+                }
+            }
+        }
+
         internal void ReconcileFromRuntime(int target, int siegeTarget)
         {
             if (_targetBattleSize != target)
@@ -157,6 +177,15 @@ namespace FreeBattleSize
                 OnPropertyChanged("PlayerRidingCap");
             }
         }
+
+        internal void ReconcileKillMountOnRiderDeathFromRuntime(bool enabled)
+        {
+            if (_killMountOnRiderDeath != enabled)
+            {
+                _killMountOnRiderDeath = enabled;
+                OnPropertyChanged("KillMountOnRiderDeath");
+            }
+        }
     }
 
     internal static class McmOptionHost
@@ -180,17 +209,20 @@ namespace FreeBattleSize
                     + " skill_cap=" + RuntimeState.SkillCapEnabled
                     + " riding_cap=" + RuntimeState.RidingCap
                     + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
+                    + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
             settings.ReconcileFromRuntime(RuntimeState.Target, RuntimeState.SiegeTarget);
             settings.ReconcilePlayerSkillCapFromRuntime(RuntimeState.SkillCapEnabled);
             settings.ReconcileRidingCapFromRuntime(RuntimeState.RidingCapEnabled, RuntimeState.RidingCap);
+            settings.ReconcileKillMountOnRiderDeathFromRuntime(RuntimeState.KillMountOnRiderDeath);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
                 + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap=" + RuntimeState.SkillCapEnabled
                 + " riding_cap=" + RuntimeState.RidingCap
                 + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
+                + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
                 + " format=" + settings.FormatType);
         }
     }

@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.7-riding-cap";
+        internal const string Version = "free-battle-size/0.2.8-mount-death";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -44,6 +44,10 @@ namespace FreeBattleSize
         internal static int RidingCap = 330;
         internal static bool RidingCapEnabled = true;
         internal static bool RidingCapPatched;
+        // Optional performance aid: kill a rider's mount after the rider is
+        // removed dead or unconscious. Off restores the vanilla/Yigu behaviour.
+        internal static bool KillMountOnRiderDeath = true;
+        internal static bool MountDeathPatched;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -62,13 +66,15 @@ namespace FreeBattleSize
             RidingCap = 330;
             RidingCapEnabled = true;
             RidingCapPatched = false;
+            KillMountOnRiderDeath = true;
+            MountDeathPatched = false;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -133,6 +139,11 @@ namespace FreeBattleSize
                     bool parsedRidingCapEnabled;
                     if (bool.TryParse(value, out parsedRidingCapEnabled)) RidingCapEnabled = parsedRidingCapEnabled;
                 }
+                else if (key == "kill_mount_on_rider_death")
+                {
+                    bool parsedKillMount;
+                    if (bool.TryParse(value, out parsedKillMount)) KillMountOnRiderDeath = parsedKillMount;
+                }
             }
         }
 
@@ -162,7 +173,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# FreeBattleSize 0.2.7 native-core with in-game MCM options.\r\n"
+            return "# FreeBattleSize 0.2.8 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -177,7 +188,10 @@ namespace FreeBattleSize
                 + "# Cap only the main rider's Riding-dependent contribution to the mount's maneuver (turning).\r\n"
                 + "# Range: 100..1024. Default: 330. It does not lower skill levels, speed, or companions/AI.\r\n"
                 + "player_riding_cap=330\r\n"
-                + "player_riding_cap_enabled=true\r\n";
+                + "player_riding_cap_enabled=true\r\n"
+                + "# When true, a mount is killed on the next mission tick after its rider dies or is knocked unconscious.\r\n"
+                + "# Applies to all human riders including the player. Dismounting and routing are not affected; false keeps vanilla/Yigu behaviour.\r\n"
+                + "kill_mount_on_rider_death=true\r\n";
         }
 
         // Keep the player's existing comments/formatting and replace only the requested
@@ -417,6 +431,41 @@ namespace FreeBattleSize
                 }
             }
         }
+
+        // Called by the MCM mount-death toggle setter. Same persist-then-publish contract.
+        internal static bool TryApplyUiKillMountOnRiderDeath(bool requested, out bool applied)
+        {
+            lock (ConfigLock)
+            {
+                bool oldValue = KillMountOnRiderDeath;
+                string requestedText = requested ? "true" : "false";
+                string oldText = oldValue ? "true" : "false";
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldValue;
+                    Log("MOUNT_DEATH_UI_SET_REJECTED old=" + oldText + " requested=" + requestedText
+                        + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "kill_mount_on_rider_death", requestedText);
+                    KillMountOnRiderDeath = requested;
+                    applied = requested;
+                    Log("MOUNT_DEATH_UI_SET old=" + oldText + " requested=" + requestedText
+                        + " applied=" + requestedText + " persisted=true path=" + path + " next_battle=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldValue;
+                    Log("MOUNT_DEATH_UI_SET_FAILED old=" + oldText + " requested=" + requestedText
+                        + " applied=" + oldText + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -596,6 +645,7 @@ namespace FreeBattleSize
                     + " skill_cap_enabled=" + RuntimeState.SkillCapEnabled
                     + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
                     + " riding_cap=" + RuntimeState.RidingCap
+                    + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
                     + " mode=native-core-pending");
                 try
                 {
@@ -633,6 +683,9 @@ namespace FreeBattleSize
                 // Optional and independently fail-soft: a failed riding cap leaves the
                 // player at vanilla steering without disabling the battle-size layer.
                 RidingCapPatches.TryInstall(_harmony);
+                // Optional and independently fail-soft: if the mission callback
+                // cannot be patched, the game keeps its original mount behaviour.
+                MountDeathPatches.TryInstall(_harmony);
             }
             catch (Exception ex)
             {
@@ -640,6 +693,7 @@ namespace FreeBattleSize
                 RuntimeState.Patched = false;
                 RuntimeState.SkillCapPatched = false;
                 RuntimeState.RidingCapPatched = false;
+                RuntimeState.MountDeathPatched = false;
                 RuntimeState.LogException("PATCH_FAILED_DISABLED", ex);
             }
         }
@@ -648,7 +702,8 @@ namespace FreeBattleSize
         {
             RuntimeState.Log("SUBMODULE_UNLOADED patched=" + RuntimeState.Patched
                 + " skill_cap_patched=" + RuntimeState.SkillCapPatched
-                + " riding_cap_patched=" + RuntimeState.RidingCapPatched);
+                + " riding_cap_patched=" + RuntimeState.RidingCapPatched
+                + " mount_death_patched=" + RuntimeState.MountDeathPatched);
             try
             {
                 if (_harmony != null) _harmony.UnpatchAll(RuntimeState.HarmonyId);
@@ -660,6 +715,8 @@ namespace FreeBattleSize
             RuntimeState.Patched = false;
             RuntimeState.SkillCapPatched = false;
             RuntimeState.RidingCapPatched = false;
+            RuntimeState.MountDeathPatched = false;
+            MountDeathPatches.Reset();
             base.OnSubModuleUnloaded();
         }
 
@@ -685,7 +742,9 @@ namespace FreeBattleSize
                 + " skill_cap_limit=" + RuntimeState.SkillCapLimit
                 + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
                 + " riding_cap=" + RuntimeState.RidingCap
-                + " riding_cap_patched=" + RuntimeState.RidingCapPatched);
+                + " riding_cap_patched=" + RuntimeState.RidingCapPatched
+                + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
+                + " mount_death_patched=" + RuntimeState.MountDeathPatched);
         }
 
         public override void OnMissionBehaviorInitialize(Mission mission)
@@ -725,11 +784,14 @@ namespace FreeBattleSize
 
         public override void OnBehaviorInitialize()
         {
+            MountDeathPatches.Reset();
             RuntimeState.Log("MISSION_INIT target=" + RuntimeState.Target + " siege_target=" + RuntimeState.SiegeTarget
                 + " patched=" + RuntimeState.Patched
                 + " native_installed=" + RuntimeState.NativeInstalled
                 + " native_capacity=" + RuntimeState.NativeAgentCapacity
-                + " native_patches=" + RuntimeState.NativePatchCount);
+                + " native_patches=" + RuntimeState.NativePatchCount
+                + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
+                + " mount_death_patched=" + RuntimeState.MountDeathPatched);
         }
 
         public override void EarlyStart()
@@ -764,6 +826,10 @@ namespace FreeBattleSize
 
         public override void OnMissionTick(float dt)
         {
+            // Drain rider-death mount kills every tick, before the 1 Hz heartbeat
+            // early-return below. They are queued by Mission.OnAgentRemoved and
+            // killed outside that removal callback.
+            MountDeathPatches.FlushPending();
             _ticks++;
             _elapsed += dt;
             DateTime now = DateTime.UtcNow;
@@ -813,7 +879,11 @@ namespace FreeBattleSize
             RuntimeState.Log("MISSION_FINISH reason=" + reason + " ticks=" + _ticks + " elapsed="
                 + _elapsed.ToString("F3", CultureInfo.InvariantCulture)
                 + " created_humans=" + _createdHumans + " created_mounts=" + _createdMounts
+                + " mount_deaths_killed=" + MountDeathPatches.KilledCount
+                + " mounts_skipped=" + MountDeathPatches.SkippedCount
+                + " mounts_pending=" + MountDeathPatches.PendingCount
                 + " " + state + " patch_kept_for_next_battle=true");
+            MountDeathPatches.Reset();
         }
 
         private bool TrySnapshot(out string snapshot, out string error)

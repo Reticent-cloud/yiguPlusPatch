@@ -1,4 +1,4 @@
-# FreeBattleSize 0.2.7 native-core with in-game MCM options.
+# FreeBattleSize 0.2.8 native-core with in-game MCM options.
 # enabled=false skips the native instruction patch and the managed override.
 enabled=true
 # Requested soldiers for the player's side in a field battle.
@@ -14,3 +14,6 @@ player_skill_cap_enabled=true
 # Does not lower Riding levels or mount speed; companions and AI are unaffected.
 player_riding_cap=330
 player_riding_cap_enabled=true
+# When true, a mount is killed on the next mission tick after its rider dies or is knocked unconscious.
+# Applies to all human riders including the player. Dismounting and routing are not affected; false keeps vanilla/Yigu behaviour.
+kill_mount_on_rider_death=true
