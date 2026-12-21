@@ -1,6 +1,7 @@
 param(
     [string]$GameDir = 'D:\software\steam\steamapps\common\Mount & Blade II Bannerlord',
     [string]$Csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+    [string]$Gcc = '',
     [string]$OutputDir = ''
 )
 
@@ -49,8 +50,22 @@ $cscArgs += (Join-Path $PSScriptRoot 'src\FreeBattleSizeSubModule.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 
+if ([string]::IsNullOrWhiteSpace($Gcc)) {
+    $gccCommand = Get-Command gcc.exe -ErrorAction SilentlyContinue
+    if ($null -eq $gccCommand) { throw 'gcc.exe not found; pass -Gcc <absolute path>' }
+    $Gcc = $gccCommand.Source
+}
+$nativeSource = Join-Path $PSScriptRoot 'native\fbs_capacity.c'
+$nativeTable = Join-Path $PSScriptRoot 'native\fbs_patch_table.inc'
+if (-not (Test-Path -LiteralPath $nativeTable -PathType Leaf)) {
+    throw "Missing native patch table: $nativeTable. Run tools/generate_patch_table.py first."
+}
+$nativeOut = Join-Path $binOut 'FreeBattleSize.Native.dll'
+& $Gcc -shared -O2 -Wall -Wextra -Werror -o $nativeOut $nativeSource
+if ($LASTEXITCODE -ne 0) { throw "gcc failed with exit code $LASTEXITCODE" }
+
 $manifest = @()
-foreach ($rel in @('SubModule.xml', 'config.txt', 'bin\Win64_Shipping_Client\FreeBattleSize.dll')) {
+foreach ($rel in @('SubModule.xml', 'config.txt', 'bin\Win64_Shipping_Client\FreeBattleSize.dll', 'bin\Win64_Shipping_Client\FreeBattleSize.Native.dll')) {
     $path = Join-Path $OutputDir $rel
     $manifest += [ordered]@{
         path = $rel.Replace('\', '/')

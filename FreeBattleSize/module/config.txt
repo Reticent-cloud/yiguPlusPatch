@@ -1,6 +1,6 @@
-# FreeBattleSize 0.1.1 experimental (managed-layer only).
-# enabled=false turns every patch off.
+# FreeBattleSize 0.2.1 native-core prototype.
+# enabled=false skips the native instruction patch and the managed override.
 enabled=true
-# Total soldiers deployed across both sides in a player field battle.
-# Range: 200..1000. Values above 1000 are clamped: no native capacity was added yet.
-target_battle_size=1000
+# Requested soldiers for the player's side in a field battle.
+# Range: 200..4000. Prototype validation target is 1500.
+target_battle_size=1500

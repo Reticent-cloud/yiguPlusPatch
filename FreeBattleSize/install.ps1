@@ -15,7 +15,8 @@ if (Test-Path -LiteralPath $target) {
 $files = @(
     @{ Rel = 'SubModule.xml'; Dir = '' },
     @{ Rel = 'config.txt'; Dir = '' },
-    @{ Rel = 'bin\Win64_Shipping_Client\FreeBattleSize.dll'; Dir = 'bin\Win64_Shipping_Client' }
+    @{ Rel = 'bin\Win64_Shipping_Client\FreeBattleSize.dll'; Dir = 'bin\Win64_Shipping_Client' },
+    @{ Rel = 'bin\Win64_Shipping_Client\FreeBattleSize.Native.dll'; Dir = 'bin\Win64_Shipping_Client' }
 )
 foreach ($f in $files) {
     $src = Join-Path $SourceDir $f.Rel

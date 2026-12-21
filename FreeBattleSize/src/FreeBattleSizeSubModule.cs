@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using HarmonyLib;
 using TaleWorlds.Core;
@@ -17,14 +18,17 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
+        internal const string Version = "free-battle-size/0.2.1-native-core";
         internal const int MinTarget = 200;
-        // 1.4.8.119303 crashed in native code while deploying a 1500-soldier custom
-        // battle at 2000 live agents (1000 soldiers + 1000 mounts). Never override the
-        // vanilla 1000-soldier ceiling from the managed layer.
-        internal const int MaxTarget = 1000;
+        // The native core raises the Mission object's total-agent capacity to 8160.
+        // 4000 soldiers leave room for mounts while staying below that ceiling.
+        internal const int MaxTarget = 4000;
         internal const int ObservedNativeAgentPool = 2040;
+        internal const int NativeAgentCapacity = 8160;
         internal static bool Enabled;
         internal static bool Patched;
+        internal static bool NativeInstalled;
+        internal static int NativePatchCount;
         internal static int Target;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
@@ -33,14 +37,17 @@ namespace FreeBattleSize
         internal static void LoadConfig()
         {
             Enabled = true;
-            Target = 1000;
+            Target = 1500;
+            Patched = false;
+            NativeInstalled = false;
+            NativePatchCount = 0;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1000");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -97,6 +104,98 @@ namespace FreeBattleSize
         }
     }
 
+    /// <summary>
+    /// Loads only FreeBattleSize's own native capacity DLL from this module's
+    /// bin directory. There is no dependency on Limitless or any other mod DLL.
+    /// </summary>
+    internal static class NativeCapacityBridge
+    {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibraryW(string path);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = true)]
+        private static extern IntPtr GetProcAddress(IntPtr module, string exportName);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate uint UIntFn();
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int IntFn();
+
+        private static IntPtr _module;
+        private static IntFn _install;
+        private static IntFn _failedIndex;
+        private static IntFn _failedStage;
+
+        private static IntPtr Export(string name)
+        {
+            IntPtr address = GetProcAddress(_module, name);
+            if (address == IntPtr.Zero)
+            {
+                throw new EntryPointNotFoundException("Native export missing: " + name);
+            }
+            return address;
+        }
+
+        internal static bool EnsureLoaded()
+        {
+            if (_install != null) return true;
+            string path = Path.Combine(RuntimeState.ModuleRoot, "bin", "Win64_Shipping_Client",
+                "FreeBattleSize.Native.dll");
+            if (!File.Exists(path))
+            {
+                RuntimeState.Log("NATIVE_MISSING path=" + path);
+                return false;
+            }
+            _module = LoadLibraryW(path);
+            if (_module == IntPtr.Zero)
+            {
+                RuntimeState.Log("NATIVE_LOAD_FAILED path=" + path + " win32_error="
+                    + Marshal.GetLastWin32Error());
+                return false;
+            }
+            UIntFn abi = (UIntFn)Marshal.GetDelegateForFunctionPointer(Export("fbs_capacity_abi"), typeof(UIntFn));
+            UIntFn count = (UIntFn)Marshal.GetDelegateForFunctionPointer(Export("fbs_capacity_patch_count"), typeof(UIntFn));
+            UIntFn agents = (UIntFn)Marshal.GetDelegateForFunctionPointer(Export("fbs_capacity_agents"), typeof(UIntFn));
+            _failedIndex = (IntFn)Marshal.GetDelegateForFunctionPointer(Export("fbs_capacity_failed_index"), typeof(IntFn));
+            _failedStage = (IntFn)Marshal.GetDelegateForFunctionPointer(Export("fbs_capacity_failed_stage"), typeof(IntFn));
+            _install = (IntFn)Marshal.GetDelegateForFunctionPointer(Export("fbs_capacity_install"), typeof(IntFn));
+            uint contractAbi = abi();
+            uint patchCount = count();
+            uint capacity = agents();
+            RuntimeState.NativePatchCount = (int)patchCount;
+            RuntimeState.Log("NATIVE_LOADED path=" + path + " abi=" + contractAbi + " patch_count=" + patchCount
+                + " native_capacity=" + capacity);
+            if (contractAbi != 1u || capacity != (uint)RuntimeState.NativeAgentCapacity)
+            {
+                throw new InvalidOperationException("Unexpected native capacity contract.");
+            }
+            return true;
+        }
+
+        internal static bool Install()
+        {
+            try
+            {
+                if (!EnsureLoaded()) return false;
+                int rc = _install();
+                int badIndex = _failedIndex();
+                int badStage = _failedStage();
+                RuntimeState.Log("NATIVE_INSTALL rc=" + rc + " patch_count=" + RuntimeState.NativePatchCount
+                    + " native_capacity=" + RuntimeState.NativeAgentCapacity
+                    + " failed_index=" + badIndex + " failed_stage=" + badStage);
+                if (rc == 0) return true;
+                RuntimeState.Log("NATIVE_INSTALL_REFUSED reason=old_bytes_or_memory_protection_mismatch; no managed override active");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("NATIVE_LOAD_ERROR", ex);
+                return false;
+            }
+        }
+    }
+
     internal static class ManagedPatches
     {
         // Field battles obtain their requested soldier count here. Returning the configured
@@ -120,11 +219,11 @@ namespace FreeBattleSize
             try
             {
                 RuntimeState.LoadConfig();
-                RuntimeState.Log("SUBMODULE_LOAD version=free-battle-size/0.1.1-managed-only pid="
+                RuntimeState.Log("SUBMODULE_LOAD version=" + RuntimeState.Version + " pid="
                     + System.Diagnostics.Process.GetCurrentProcess().Id
                     + " enabled=" + RuntimeState.Enabled
                     + " target=" + RuntimeState.Target
-                    + " mode=managed-only");
+                    + " mode=native-core-pending");
                 if (!RuntimeState.Enabled)
                 {
                     RuntimeState.Log("PATCH_SKIPPED reason=config-disabled");
@@ -142,14 +241,13 @@ namespace FreeBattleSize
                 RuntimeState.Patched = true;
                 RuntimeState.Log("PATCH_OK harmony=" + RuntimeState.HarmonyId
                     + " BannerlordConfig.GetRealBattleSize=>" + RuntimeState.Target
-                    + " native_getter=unchanged"
-                    + " native_troops_getter=unchanged"
+                    + " native_core=installs_at_main_menu"
                     + " max_target=" + RuntimeState.MaxTarget);
-                RuntimeState.Log("CAPACITY_NOTE native_pool_reported=" + RuntimeState.ObservedNativeAgentPool
-                    + " observed_crash_agents=2000"
+                RuntimeState.Log("CAPACITY_NOTE vanilla_native_pool=" + RuntimeState.ObservedNativeAgentPool
+                    + " target_native_pool=" + RuntimeState.NativeAgentCapacity
                     + " target_soldiers=" + RuntimeState.Target
                     + " max_target=" + RuntimeState.MaxTarget
-                    + " mount_agents_are_additive=true; managed layer refuses requests above the vanilla 1000-soldier ceiling");
+                    + " mount_agents_are_additive=true; native install is fail-closed at main menu");
             }
             catch (Exception ex)
             {
@@ -176,8 +274,20 @@ namespace FreeBattleSize
 
         protected override void OnBeforeInitialModuleScreenSetAsRoot()
         {
+            if (RuntimeState.Enabled && RuntimeState.Patched && !RuntimeState.NativeInstalled)
+            {
+                RuntimeState.NativeInstalled = NativeCapacityBridge.Install();
+                if (!RuntimeState.NativeInstalled)
+                {
+                    // Fail closed: the Harmony prefix returns the vanilla value when
+                    // Enabled or Patched is false, so no unsupported request is made.
+                    RuntimeState.Enabled = false;
+                    RuntimeState.Patched = false;
+                    RuntimeState.Log("NATIVE_INSTALL_FAILED_DISABLED");
+                }
+            }
             RuntimeState.Log("GAME_READY enabled=" + RuntimeState.Enabled + " patched=" + RuntimeState.Patched
-                + " target=" + RuntimeState.Target);
+                + " native_installed=" + RuntimeState.NativeInstalled + " target=" + RuntimeState.Target);
         }
 
         public override void OnMissionBehaviorInitialize(Mission mission)
@@ -218,7 +328,9 @@ namespace FreeBattleSize
         public override void OnBehaviorInitialize()
         {
             RuntimeState.Log("MISSION_INIT target=" + RuntimeState.Target + " patched=" + RuntimeState.Patched
-                + " native_pool_observed=" + RuntimeState.ObservedNativeAgentPool);
+                + " native_installed=" + RuntimeState.NativeInstalled
+                + " native_capacity=" + RuntimeState.NativeAgentCapacity
+                + " native_patches=" + RuntimeState.NativePatchCount);
         }
 
         public override void EarlyStart()
@@ -353,10 +465,10 @@ namespace FreeBattleSize
                     + " is_field_battle=" + mission.IsFieldBattle
                     + " is_naval_battle=" + mission.IsNavalBattle
                     + " mission_ended=" + mission.MissionEnded;
-                if (total > RuntimeState.ObservedNativeAgentPool)
+                if (total > RuntimeState.NativeAgentCapacity)
                 {
-                    RuntimeState.Log("CAPACITY_WARNING agents=" + total + " exceeds_observed_native_pool="
-                        + RuntimeState.ObservedNativeAgentPool + "; snapshot=" + snapshot);
+                    RuntimeState.Log("CAPACITY_WARNING agents=" + total + " exceeds_native_capacity="
+                        + RuntimeState.NativeAgentCapacity + "; snapshot=" + snapshot);
                 }
                 return true;
             }
