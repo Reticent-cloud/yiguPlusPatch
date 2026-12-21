@@ -29,14 +29,17 @@ if ($versionText -notmatch '^v\d+(\.\d+){1,3}$' -or
 
 $gameBin = Join-Path $GameDir 'bin\Win64_Shipping_Client'
 $harmony = Join-Path $GameDir 'Modules\Bannerlord.Harmony\bin\Win64_Shipping_Client\0Harmony.dll'
+$mcm = Join-Path $GameDir 'Modules\Bannerlord.MBOptionScreen\bin\Win64_Shipping_Client\MCMv5.dll'
 $netstandard = Join-Path (Split-Path -Parent $Csc) 'netstandard.dll'
 $outDll = Join-Path $binOut 'FreeBattleSize.dll'
 $cscArgs = @(
     '/nologo', '/target:library', '/platform:x64', '/optimize+', '/debug-', "/out:$outDll",
-    "/reference:$netstandard"
+    "/reference:$netstandard",
+    '/codepage:65001'
 )
 foreach ($ref in @(
     $harmony,
+    $mcm,
     (Join-Path $gameBin 'TaleWorlds.MountAndBlade.dll'),
     (Join-Path $gameBin 'TaleWorlds.Core.dll'),
     (Join-Path $gameBin 'TaleWorlds.Library.dll'),
@@ -47,6 +50,7 @@ foreach ($ref in @(
     $cscArgs += "/reference:$ref"
 }
 $cscArgs += (Join-Path $PSScriptRoot 'src\FreeBattleSizeSubModule.cs')
+$cscArgs += (Join-Path $PSScriptRoot 'src\FbsMcmSettings.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 

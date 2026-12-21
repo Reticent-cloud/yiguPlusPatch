@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using HarmonyLib;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
@@ -18,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.2-native-core";
+        internal const string Version = "free-battle-size/0.2.3-mcm-options";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -29,10 +30,11 @@ namespace FreeBattleSize
         internal static bool Patched;
         internal static bool NativeInstalled;
         internal static int NativePatchCount;
-        internal static int Target;
+        internal static int Target = 1500;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
+        private static readonly object ConfigLock = new object();
 
         internal static void LoadConfig()
         {
@@ -101,6 +103,116 @@ namespace FreeBattleSize
         internal static void LogException(string tag, Exception ex)
         {
             Log(tag + " exception=" + ex.GetType().FullName + " message=" + ex.Message);
+        }
+
+        private static string DefaultConfigText(int target)
+        {
+            return "# FreeBattleSize 0.2.3 native-core with in-game MCM options.\r\n"
+                + "# enabled=false skips the native instruction patch and the managed override.\r\n"
+                + "enabled=true\r\n"
+                + "# Requested soldiers for the player's side in a field battle.\r\n"
+                + "# Range: 200..4000. 1500 and 2000 are field-tested; higher values are experimental.\r\n"
+                + "target_battle_size=" + target.ToString(CultureInfo.InvariantCulture) + "\r\n";
+        }
+
+        // Keep the player's existing comments/formatting and replace only the target value.
+        // The whole file is still written through a sibling temporary file and File.Replace.
+        private static string UpdateConfigText(string text, int target)
+        {
+            string value = target.ToString(CultureInfo.InvariantCulture);
+            Regex targetLine = new Regex(
+                @"^([ \t]*target_battle_size[ \t]*=[ \t]*)[^\r\n]*",
+                RegexOptions.Multiline | RegexOptions.CultureInvariant);
+            if (targetLine.IsMatch(text))
+            {
+                return targetLine.Replace(text, "${1}" + value);
+            }
+            string newline = text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
+            if (text.Length > 0 && !text.EndsWith("\n", StringComparison.Ordinal) && !text.EndsWith("\r", StringComparison.Ordinal))
+            {
+                text += newline;
+            }
+            return text + "target_battle_size=" + value + newline;
+        }
+
+        private static void WriteConfigAtomic(string path, int target)
+        {
+            string directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+            string original = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : DefaultConfigText(target);
+            string updated = UpdateConfigText(original, target);
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string backup = path + ".ui-backup";
+            bool existed = File.Exists(path);
+            File.WriteAllText(temp, updated, new UTF8Encoding(false));
+            try
+            {
+                if (existed)
+                {
+                    File.Replace(temp, path, backup, true);
+                }
+                else
+                {
+                    File.Move(temp, path);
+                }
+                string readback = File.ReadAllText(path, Encoding.UTF8);
+                if (!string.Equals(readback, updated, StringComparison.Ordinal))
+                {
+                    // Put the previous file back before reporting the failure so the
+                    // live target and the on-disk config never diverge.
+                    if (existed && File.Exists(backup))
+                    {
+                        File.Replace(backup, path, null, true);
+                    }
+                    else if (!existed && File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
+                    throw new IOException("Config readback differed after atomic replace.");
+                }
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                try { if (File.Exists(backup)) File.Delete(backup); } catch { }
+            }
+        }
+
+        // Called by the MCM settings property setter. Persist first, then publish the
+        // new target to the existing getter prefix. A failed write leaves Target unchanged.
+        internal static bool TryApplyUiTarget(int requested, out int applied)
+        {
+            lock (ConfigLock)
+            {
+                int oldTarget = Target;
+                int normalized = Math.Max(MinTarget, Math.Min(MaxTarget, requested));
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldTarget;
+                    Log("CONFIG_UI_SET_REJECTED old=" + oldTarget + " requested=" + requested + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, normalized);
+                    Target = normalized;
+                    applied = normalized;
+                    Log("CONFIG_UI_SET old=" + oldTarget + " requested=" + requested + " applied=" + normalized
+                        + " persisted=true path=" + path + " next_battle=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldTarget;
+                    Log("CONFIG_UI_SET_FAILED old=" + oldTarget + " requested=" + requested
+                        + " applied=" + oldTarget + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
         }
     }
 
@@ -224,6 +336,16 @@ namespace FreeBattleSize
                     + " enabled=" + RuntimeState.Enabled
                     + " target=" + RuntimeState.Target
                     + " mode=native-core-pending");
+                try
+                {
+                    McmOptionHost.ReconcileFromRuntime();
+                }
+                catch (Exception ex)
+                {
+                    // MCM is optional: absence or an early load-order mismatch must not
+                    // disable the existing config.txt-only fallback.
+                    RuntimeState.Log("MCM_SETTINGS_UNAVAILABLE exception=" + ex.GetType().FullName + " message=" + ex.Message);
+                }
                 if (!RuntimeState.Enabled)
                 {
                     RuntimeState.Log("PATCH_SKIPPED reason=config-disabled");

@@ -21,7 +21,7 @@
 | 返回 | `GAME_READY enabled=True patched=True native_installed=True target=1500`，进程仍响应 |
 | 第二次野战（同进程） | `09:13:59.004Z MISSION_EARLY_START target=1500`；`09:14:14.710Z MISSION_FINISH reason=end-internal ticks=608 elapsed=8.313 created_humans=1500 created_mounts=469 agents=1969 max_agents=1969 humans=1500 max_humans=1500 mounts=469 max_mounts=469 others=0 active_humans=1500 ... configured_target=1500 mission_mode=Battle ... patch_kept_for_next_battle=true`；`09:14:17.084Z GAME_READY ... patched=True native_installed=True target=1500`；`09:14:20.295Z SUBMODULE_UNLOADED patched=True` |
 
-**边界：** 两次分别只持续约 10.4 秒 / 1057 ticks 与 8.3 秒 / 608 ticks，属短回归；它们验证了 3000 agent 的同场创建、渲染部署及战斗阶段运行、正常结束返回主菜单，以及同一进程内连续第二场与正常卸载，但不构成长时间稳定性或性能结论。更高档 2000/3000/4000 尚未验证。v0.2.2 仍缺少原版 patcher 的线程挂起屏障与完整回退，是实验版；v0.2.1 的 142 秒两场完整野战仍是更长的稳定运行参照，v0.1.1 仍是 1000 上限安全回退。
+**边界：** 两次分别只持续约 10.4 秒 / 1057 ticks 与 8.3 秒 / 608 ticks，属短回归；它们验证了 3000 agent 的同场创建、渲染部署及战斗阶段运行、正常结束返回主菜单，以及同一进程内连续第二场与正常卸载，但不构成长时间稳定性或性能结论。更高档 2000/3000/4000 在本篇记录的 1500 回归当时尚未验证；其后同一版本的 2000 档两场实机记录另见 [`04-native-core-v0.2.2-2000-tier-two-field-battles.md`](04-native-core-v0.2.2-2000-tier-two-field-battles.md)（3000/4000 仍未验证）。v0.2.2 仍缺少原版 patcher 的线程挂起屏障与完整回退，是实验版；v0.2.1 的 142 秒两场完整野战仍是更长的稳定运行参照，v0.1.1 仍是 1000 上限安全回退。
 
 ## 原始日志
 
@@ -47,4 +47,4 @@
 ## 部署记录与后续
 
 - 部署前从 `build-v0.2.2` 复制四个模块文件到游戏模块目录并核对 SHA-256；与 v0.2.1 备份分别保管。部署结果在进度账本 `.superpowers/sdd/2026-12-21-free-battle-size/progress.md`。
-- 本证据只覆盖 `target_battle_size=1500`。下一档按用户选择的顺序，在游戏退出后仅修改模块配置到 `2000` 并以新进程实测；在此之前 2000 不可宣称可用。
+- 本证据只覆盖 `target_battle_size=1500`；后续 2000 档以新进程实测的两场结果见 [`04-native-core-v0.2.2-2000-tier-two-field-battles.md`](04-native-core-v0.2.2-2000-tier-two-field-battles.md)。
