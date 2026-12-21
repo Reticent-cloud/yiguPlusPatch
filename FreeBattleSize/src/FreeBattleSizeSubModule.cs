@@ -18,7 +18,10 @@ namespace FreeBattleSize
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
         internal const int MinTarget = 200;
-        internal const int MaxTarget = 1500;
+        // 1.4.8.119303 crashed in native code while deploying a 1500-soldier custom
+        // battle at 2000 live agents (1000 soldiers + 1000 mounts). Never override the
+        // vanilla 1000-soldier ceiling from the managed layer.
+        internal const int MaxTarget = 1000;
         internal const int ObservedNativeAgentPool = 2040;
         internal static bool Enabled;
         internal static bool Patched;
@@ -30,14 +33,14 @@ namespace FreeBattleSize
         internal static void LoadConfig()
         {
             Enabled = true;
-            Target = 1500;
+            Target = 1000;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1000");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -105,16 +108,6 @@ namespace FreeBattleSize
             return false;
         }
 
-        // The original managed ceiling is nativeMaxAgents / 2. Keep the larger of that
-        // vanilla ceiling and our target so sieges/sallies are not reduced. The native
-        // agent getter itself is deliberately NOT patched in this managed-only build.
-        internal static bool MaxNumberOfTroopsPrefix(ref int __result)
-        {
-            if (!RuntimeState.Enabled || !RuntimeState.Patched) return true;
-            int vanillaCeiling = DefaultBattleMissionAgentSpawnLogic.MaxNumberOfAgentsForMission / 2;
-            __result = Math.Max(vanillaCeiling, RuntimeState.Target);
-            return false;
-        }
     }
 
     public class FreeBattleSizeSubModule : MBSubModuleBase
@@ -127,7 +120,7 @@ namespace FreeBattleSize
             try
             {
                 RuntimeState.LoadConfig();
-                RuntimeState.Log("SUBMODULE_LOAD version=free-battle-size/0.1-experimental pid="
+                RuntimeState.Log("SUBMODULE_LOAD version=free-battle-size/0.1.1-managed-only pid="
                     + System.Diagnostics.Process.GetCurrentProcess().Id
                     + " enabled=" + RuntimeState.Enabled
                     + " target=" + RuntimeState.Target
@@ -139,27 +132,24 @@ namespace FreeBattleSize
                 }
                 _harmony = new Harmony(RuntimeState.HarmonyId);
                 MethodInfo getter = AccessTools.Method(typeof(BannerlordConfig), "GetRealBattleSize");
-                MethodInfo troopCeiling = AccessTools.Method(
-                    typeof(DefaultBattleMissionAgentSpawnLogic), "get_MaxNumberOfTroopsForMission");
-                if (getter == null || troopCeiling == null)
+                if (getter == null)
                 {
                     throw new MissingMethodException("A required Bannerlord 1.4.8 managed getter was not found.");
                 }
                 HarmonyMethod prefix = new HarmonyMethod(typeof(ManagedPatches).GetMethod(
                     "GetRealBattleSizePrefix", BindingFlags.Static | BindingFlags.NonPublic));
-                HarmonyMethod troopPrefix = new HarmonyMethod(typeof(ManagedPatches).GetMethod(
-                    "MaxNumberOfTroopsPrefix", BindingFlags.Static | BindingFlags.NonPublic));
                 _harmony.Patch(getter, prefix: prefix);
-                _harmony.Patch(troopCeiling, prefix: troopPrefix);
                 RuntimeState.Patched = true;
                 RuntimeState.Log("PATCH_OK harmony=" + RuntimeState.HarmonyId
                     + " BannerlordConfig.GetRealBattleSize=>" + RuntimeState.Target
-                    + " DefaultBattleMissionAgentSpawnLogic.MaxNumberOfTroopsForMission=>max(vanilla,"
-                    + RuntimeState.Target + ")"
-                    + " native_getter=unchanged");
-                RuntimeState.Log("CAPACITY_NOTE native_pool_observed_bound=" + RuntimeState.ObservedNativeAgentPool
+                    + " native_getter=unchanged"
+                    + " native_troops_getter=unchanged"
+                    + " max_target=" + RuntimeState.MaxTarget);
+                RuntimeState.Log("CAPACITY_NOTE native_pool_reported=" + RuntimeState.ObservedNativeAgentPool
+                    + " observed_crash_agents=2000"
                     + " target_soldiers=" + RuntimeState.Target
-                    + " experimental=true; a crash or failed spawn means lower target_battle_size");
+                    + " max_target=" + RuntimeState.MaxTarget
+                    + " mount_agents_are_additive=true; managed layer refuses requests above the vanilla 1000-soldier ceiling");
             }
             catch (Exception ex)
             {
