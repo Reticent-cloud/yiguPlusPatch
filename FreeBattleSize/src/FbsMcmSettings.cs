@@ -41,7 +41,7 @@ namespace FreeBattleSize
         }
 
         [SettingPropertyBool("突破玩家技能上限", Order = 1, RequireRestart = false,
-            HintText = "仅对玩家主角生效：学习上限提高到引擎硬上限 1024（最高可升到 1023 级），超过 330 后仍可获得技能经验并升级；关闭后立即恢复原版学习上限，同伴与 AI 始终使用原版上限。修改会写回本模组的 config.txt，无需重启游戏。")]
+            HintText = "仅对玩家主角生效：技能学习入口不再受学习上限惩罚，学习上限提高到引擎硬上限 1024（最高可升到 1023 级），超过 330 后仍可获得技能经验并升级；关闭后立即恢复原版学习上限，同伴与 AI 始终使用原版上限。修改会写回本模组的 config.txt，无需重启游戏。")]
         [SettingPropertyGroup("技能上限", GroupOrder = 1)]
         public bool PlayerSkillCapEnabled
         {

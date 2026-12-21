@@ -95,3 +95,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\FreeBattleSize\tests\
 启动游戏载入存档后可直接开打或训练：在技能 330 附近观察战斗/训练结算后对应技能是否继续获得经验与升级（重点看武器/弓箭等已练到 330 的技能）。之后可在 MCM 设置中查看"技能上限"分组并切换"突破玩家技能上限"；也可直接编辑模块目录 `config.txt` 中的 `player_skill_cap_enabled=false` 后重启游戏恢复原版上限。
 
 建议回传模块目录 `logs/runtime.log` 末尾若干行，重点搜索：`SUBMODULE_LOAD` 中的 `skill_cap_enabled=True`、`MCM_SETTINGS_READY` 中的 `skill_cap=True`、`SKILL_CAP_PATCH_OK ... max=1024`（若无此成功行而出现 `SKILL_CAP_PATCH_FAILED`，请把该行及上下文发回）；切换 MCM 开关后对应出现 `SKILL_CAP_UI_SET ... persisted=true` 或 `SKILL_CAP_UI_SET_FAILED ... persisted=false`。
+
+## 后续（2026-12-21 晚）
+
+v0.2.4 的 `DefaultCharacterDevelopmentModel.CalculateLearningLimit` postfix 在衣谷三国环境下会被 `HarmonyTargetGuard` 当作外部模组补丁摘除，游戏内仍封顶 330。v0.2.5 已改为挂在衣谷守卫不保护的 `HeroDeveloper.GetFocusFactor` 与角色面板/提示视图层（不再触碰任何 GameModel），并通过 145 项离线测试、已部署；游戏内效果待用户实机验证。详见 [07-skill-cap-v0.2.5-unprotected-hooks-offline-tests-and-deployment.md](07-skill-cap-v0.2.5-unprotected-hooks-offline-tests-and-deployment.md)。

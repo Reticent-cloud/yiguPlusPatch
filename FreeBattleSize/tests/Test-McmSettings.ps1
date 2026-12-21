@@ -7,7 +7,7 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.4 MCM settings page, its config.txt persistence
+# Offline contract tests for the v0.2.5 MCM settings page, its config.txt persistence
 # and the player skill-cap patch contract. These do not start Bannerlord or touch the
 # installed mod. Run with Windows PowerShell 5.1 (powershell.exe -File ...): the suite
 # loads the game's Harmony 2.4.2 into the test process, and that Harmony build rejects
@@ -103,9 +103,10 @@ function Invoke-LoadConfig {
 $references = @($asm.GetReferencedAssemblies() | ForEach-Object { $_.Name })
 Check ($references -contains 'MCMv5') 'assembly references MCMv5'
 Check ($references -contains 'TaleWorlds.CampaignSystem' -and $references -contains 'TaleWorlds.Localization') 'assembly references campaign and localization for the skill model patch'
+Check ($references -contains 'TaleWorlds.CampaignSystem.ViewModelCollection' -and $references -contains 'TaleWorlds.Core.ViewModelCollection') 'assembly references the view-model collections for the skill sheet and tooltip hooks'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.4-skill-cap') 'runtime version is v0.2.4-skill-cap'
+Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.5-skill-cap') 'runtime version is v0.2.5-skill-cap'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
 Check ((Get-SkillCapEnabled)) 'RuntimeState.SkillCapEnabled defaults to true'
@@ -252,7 +253,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.4')) 'created config is enabled with 2500 and v0.2.4 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.5')) 'created config is enabled with 2500 and v0.2.5 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ((Get-LogText $freshLog).Contains('CONFIG_UI_SET old=2000 requested=2500 applied=2500 persisted=true')) 'first-save log uses previous in-memory target'
 
@@ -317,64 +318,200 @@ Check ($early.PlayerSkillCapEnabled) 'ReconcilePlayerSkillCapFromRuntime adopts 
 Check ((Read-Text $cfg) -ceq $originalText) 'reconcile methods are read-only for config.txt'
 
 # --- Skill-cap patch contract (game assemblies resolved from the bin) -------
+# v0.2.5 attack surface: Yigu's HarmonyTargetGuard protects the vanilla
+# CharacterDevelopmentModel (model base) and strips foreign postfixes from it,
+# so the lift is applied at unprotected points instead:
+#   HeroDeveloper.GetFocusFactor   gameplay (called by AddSkillXp)
+#   SkillVM.RefreshWithCurrentValues  character sheet numbers
+#   CampaignUIHelper tooltips      character sheet explanations
 $harmonyPath = Join-Path $gameRoot 'Modules\Bannerlord.Harmony\bin\Win64_Shipping_Client\0Harmony.dll'
 Check ([IO.File]::Exists($harmonyPath)) 'Harmony assembly is available for the offline patch-contract check'
 if ([IO.File]::Exists($harmonyPath)) {
     $hAsm = [Reflection.Assembly]::LoadFrom($harmonyPath)
     $skillType = $asm.GetType('FreeBattleSize.SkillCapPatches', $true)
     Check ($null -ne $skillType) 'SkillCapPatches type exists in the built assembly'
-    $postfixMethod = $skillType.GetMethod('CalculateLearningLimitPostfix', $static)
-    Check ($null -ne $postfixMethod) 'CalculateLearningLimitPostfix exists'
-    if ($null -ne $postfixMethod) {
-        $ps = @($postfixMethod.GetParameters())
-        $okShape = ($ps.Count -eq 2)
-        if ($okShape) {
-            $okShape = $ps[0].ParameterType.IsByRef -and ($ps[0].ParameterType.GetElementType().FullName -ceq 'TaleWorlds.CampaignSystem.ExplainedNumber') -and $ps[1].ParameterType.IsGenericType
-            if ($okShape) {
-                $okShape = ($ps[1].ParameterType.GetGenericTypeDefinition().FullName -ceq 'TaleWorlds.Core.IReadOnlyPropertyOwner`1') -and ($ps[1].ParameterType.GetGenericArguments()[0].FullName -ceq 'TaleWorlds.Core.CharacterAttribute')
-            }
-        }
-        Check $okShape 'postfix is (ref ExplainedNumber __result, IReadOnlyPropertyOwner<CharacterAttribute> characterAttributes)'
-    }
     $campAsm = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.CampaignSystem' } | Select-Object -First 1
     if ($null -eq $campAsm) { $campAsm = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.CampaignSystem.dll')) }
+    $heroDeveloperType = $campAsm.GetType('TaleWorlds.CampaignSystem.CharacterDevelopment.HeroDeveloper', $true)
+    $coreAsm = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.Core' } | Select-Object -First 1
+    if ($null -eq $coreAsm) { $coreAsm = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.Core.dll')) }
+    $skillObjectType = $coreAsm.GetType('TaleWorlds.Core.SkillObject', $true)
+    $coreVmAsm = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.Core.ViewModelCollection' } | Select-Object -First 1
+    if ($null -eq $coreVmAsm) { $coreVmAsm = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.Core.ViewModelCollection.dll')) }
+    $tooltipType = $coreVmAsm.GetType('TaleWorlds.Core.ViewModelCollection.Information.TooltipProperty', $true)
+    $tooltipListType = [Type]::GetType('System.Collections.Generic.List`1').MakeGenericType($tooltipType)
+    $vmAsm = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.CampaignSystem.ViewModelCollection' } | Select-Object -First 1
+    if ($null -eq $vmAsm) { $vmAsm = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.CampaignSystem.ViewModelCollection.dll')) }
+    $skillVmType = $vmAsm.GetType('TaleWorlds.CampaignSystem.ViewModelCollection.CharacterDeveloper.SkillVM', $true)
+    $helperType = $vmAsm.GetType('TaleWorlds.CampaignSystem.ViewModelCollection.CampaignUIHelper', $true)
+
+    # Pure decision helpers: the hooks themselves need a live campaign, so the
+    # over-limit band logic is kept in side-effect-free methods that are checked here.
+    $rateSkillMethod = $skillType.GetMethod('RateSkillValue', $static)
+    Check ($null -ne $rateSkillMethod) 'RateSkillValue helper exists'
+    if ($null -ne $rateSkillMethod) {
+        $rateCases = @(
+            @(200, 330, 200, 'below the vanilla limit keeps the actual skill value'),
+            @(330, 330, 330, 'at the vanilla limit keeps the actual skill value'),
+            @(331, 330, 330, 'one point above the limit samples the rounded limit'),
+            @(400, 330, 330, 'mid band above the limit samples the rounded limit'),
+            @(1024, 330, 330, 'the engine table ceiling still samples the rounded limit'),
+            @(1025, 330, 1025, 'past the engine table ceiling keeps the actual skill value'),
+            @(1030, 1030, 1030, 'higher custom limit is respected at 1030'),
+            @(1050, 1100, 1050, 'a model limit above 1024 is never lowered'),
+            @(0, 0, 0, 'zero skill and zero limit stay unchanged')
+        )
+        foreach ($c in $rateCases) {
+            $got = [int]$rateSkillMethod.Invoke($null, [object[]]@([int]$c[0], [int]$c[1]))
+            Check ($got -eq $c[2]) ('RateSkillValue(' + $c[0] + ',' + $c[1] + ') = ' + $c[2] + ': ' + $c[3])
+        }
+    }
+    $effectiveLimitMethod = $skillType.GetMethod('EffectiveLearningLimit', $static)
+    Check ($null -ne $effectiveLimitMethod) 'EffectiveLearningLimit helper exists'
+    if ($null -ne $effectiveLimitMethod) {
+        foreach ($c in @(@(330, 1024), @(1024, 1024), @(1200, 1200))) {
+            $got = [int]$effectiveLimitMethod.Invoke($null, [object[]]@([int]$c[0]))
+            Check ($got -eq $c[1]) ('EffectiveLearningLimit(' + $c[0] + ') = ' + $c[1] + ' for the displayed skill sheet cap')
+        }
+    }
     $explainedType = $campAsm.GetType('TaleWorlds.CampaignSystem.ExplainedNumber', $true)
     $raise = $skillType.GetMethod('RaiseLearningLimit', $static)
-    $en = [Activator]::CreateInstance($explainedType, [object[]]@([single]330.4, [bool]$false, $null))
-    $raiseArgs = [object[]]@($en, [single]1024, $null)
-    [void]$raise.Invoke($null, $raiseArgs)
-    Check ([Math]::Abs([single]$raiseArgs[0].ResultNumber - 1024) -lt 0.001) 'RaiseLearningLimit lifts a 330.4 learning limit to 1024 using a real ExplainedNumber'
-    $enHigh = [Activator]::CreateInstance($explainedType, [object[]]@([single]1200, [bool]$false, $null))
-    $raiseHighArgs = [object[]]@($enHigh, [single]1024, $null)
-    [void]$raise.Invoke($null, $raiseHighArgs)
-    Check ([Math]::Abs([single]$raiseHighArgs[0].ResultNumber - 1200) -lt 0.001) 'RaiseLearningLimit never lowers a limit already above 1024'
+    Check ($null -ne $raise) 'RaiseLearningLimit helper exists'
+    if ($null -ne $raise) {
+        $en = [Activator]::CreateInstance($explainedType, [object[]]@([single]330.4, [bool]$false, $null))
+        $raiseArgs = [object[]]@($en, [single]1024, $null)
+        [void]$raise.Invoke($null, $raiseArgs)
+        Check ([Math]::Abs([single]$raiseArgs[0].ResultNumber - 1024) -lt 0.001) 'RaiseLearningLimit lifts a 330.4 learning limit to 1024 using a real ExplainedNumber'
+        $enHigh = [Activator]::CreateInstance($explainedType, [object[]]@([single]1200, [bool]$false, $null))
+        $raiseHighArgs = [object[]]@($enHigh, [single]1024, $null)
+        [void]$raise.Invoke($null, $raiseHighArgs)
+        Check ([Math]::Abs([single]$raiseHighArgs[0].ResultNumber - 1200) -lt 0.001) 'RaiseLearningLimit never lowers a limit already above 1024'
+    }
 
-    # Disabled/unpatched guards: with SkillCapPatched=false the postfix must not change the result.
-    $enOff = [Activator]::CreateInstance($explainedType, [object[]]@([single]300, [bool]$false, $null))
-    $offArgs = [object[]]@($enOff, $null)
-    [void]$postfixMethod.Invoke($null, $offArgs)
-    Check ([Math]::Abs([single]$offArgs[0].ResultNumber - 300) -lt 0.001) 'postfix leaves the learning limit unchanged while not patched'
+    $focusPostfix = $skillType.GetMethod('GetFocusFactorPostfix', $static)
+    $refreshPostfix = $skillType.GetMethod('RefreshWithCurrentValuesPostfix', $static)
+    $rateTooltipPostfix = $skillType.GetMethod('GetLearningRateTooltipPostfix', $static)
+    $limitTooltipPostfix = $skillType.GetMethod('GetLearningLimitTooltipPostfix', $static)
+    Check ($null -ne $focusPostfix) 'GetFocusFactorPostfix exists (unprotected gameplay hook)'
+    Check ($null -ne $refreshPostfix) 'RefreshWithCurrentValuesPostfix exists (character sheet refresh hook)'
+    Check ($null -ne $rateTooltipPostfix) 'GetLearningRateTooltipPostfix exists'
+    Check ($null -ne $limitTooltipPostfix) 'GetLearningLimitTooltipPostfix exists'
+    Check ($null -eq $skillType.GetMethod('CalculateLearningLimitPostfix', $static)) 'the removed protected-model postfix is no longer present'
+
+    if ($null -ne $focusPostfix) {
+        $ps = @($focusPostfix.GetParameters())
+        $okShape = ($ps.Count -eq 3)
+        if ($okShape) {
+            $okShape = ($ps[0].Name -ceq '__instance') -and ($ps[0].ParameterType.FullName -ceq $heroDeveloperType.FullName) -and
+                ($ps[1].Name -ceq 'skill') -and ($ps[1].ParameterType.FullName -ceq $skillObjectType.FullName) -and
+                ($ps[2].Name -ceq '__result') -and $ps[2].ParameterType.IsByRef -and ($ps[2].ParameterType.GetElementType() -eq [single])
+        }
+        Check $okShape 'GetFocusFactorPostfix is (HeroDeveloper __instance, SkillObject skill, ref float __result)'
+        $focusArgs = [object[]]@($null, $null, [single]1.5)
+        try { [void]$focusPostfix.Invoke($null, $focusArgs); $focusOffOk = ([Math]::Abs([single]$focusArgs[2] - 1.5) -lt 0.001) } catch { $focusOffOk = $false }
+        Check $focusOffOk 'GetFocusFactorPostfix leaves the learning rate unchanged while not patched and without a hero'
+    }
+    if ($null -ne $refreshPostfix) {
+        $ps = @($refreshPostfix.GetParameters())
+        Check ($ps.Count -eq 1 -and $ps[0].Name -ceq '__instance' -and $ps[0].ParameterType.FullName -ceq $skillVmType.FullName) 'RefreshWithCurrentValuesPostfix is (SkillVM __instance)'
+        try { [void]$refreshPostfix.Invoke($null, [object[]]@($null)); $refreshOffOk = $true } catch { $refreshOffOk = $false }
+        Check $refreshOffOk 'RefreshWithCurrentValuesPostfix is a no-op without a SkillVM instance'
+    }
+    if ($null -ne $rateTooltipPostfix) {
+        $ps = @($rateTooltipPostfix.GetParameters())
+        $okShape = ($ps.Count -eq 5)
+        if ($okShape) {
+            $okShape = ($ps[0].Name -ceq 'characterAttributes') -and $ps[0].ParameterType.IsGenericType -and
+                ($ps[0].ParameterType.GetGenericTypeDefinition().FullName -ceq 'TaleWorlds.Core.IReadOnlyPropertyOwner`1') -and
+                ($ps[0].ParameterType.GetGenericArguments()[0].FullName -ceq 'TaleWorlds.Core.CharacterAttribute') -and
+                ($ps[1].Name -ceq 'focusValue') -and ($ps[1].ParameterType -eq [int]) -and
+                ($ps[2].Name -ceq 'skillValue') -and ($ps[2].ParameterType -eq [int]) -and
+                ($ps[3].Name -ceq 'skill') -and ($ps[3].ParameterType.FullName -ceq $skillObjectType.FullName) -and
+                ($ps[4].Name -ceq '__result') -and $ps[4].ParameterType.IsByRef -and ($ps[4].ParameterType.GetElementType() -eq $tooltipListType)
+        }
+        Check $okShape 'GetLearningRateTooltipPostfix mirrors (attributes, focusValue, skillValue, skill, ref List<TooltipProperty>)'
+        $tipArgs = [object[]]@($null, 3, 500, $null, $null)
+        try { [void]$rateTooltipPostfix.Invoke($null, $tipArgs); $tipOffOk = ($null -eq $tipArgs[4]) } catch { $tipOffOk = $false }
+        Check $tipOffOk 'GetLearningRateTooltipPostfix leaves the tooltip unchanged while not patched'
+    }
+    if ($null -ne $limitTooltipPostfix) {
+        $ps = @($limitTooltipPostfix.GetParameters())
+        $okShape = ($ps.Count -eq 4)
+        if ($okShape) {
+            $okShape = ($ps[0].Name -ceq 'characterAttributes') -and $ps[0].ParameterType.IsGenericType -and
+                ($ps[0].ParameterType.GetGenericTypeDefinition().FullName -ceq 'TaleWorlds.Core.IReadOnlyPropertyOwner`1') -and
+                ($ps[0].ParameterType.GetGenericArguments()[0].FullName -ceq 'TaleWorlds.Core.CharacterAttribute') -and
+                ($ps[1].Name -ceq 'focusValue') -and ($ps[1].ParameterType -eq [int]) -and
+                ($ps[2].Name -ceq 'skill') -and ($ps[2].ParameterType.FullName -ceq $skillObjectType.FullName) -and
+                ($ps[3].Name -ceq '__result') -and $ps[3].ParameterType.IsByRef -and ($ps[3].ParameterType.GetElementType() -eq $tooltipListType)
+        }
+        Check $okShape 'GetLearningLimitTooltipPostfix mirrors (attributes, focusValue, skill, ref List<TooltipProperty>)'
+        $limArgs = [object[]]@($null, 3, $null, $null)
+        try { [void]$limitTooltipPostfix.Invoke($null, $limArgs); $limOffOk = ($null -eq $limArgs[3]) } catch { $limOffOk = $false }
+        Check $limOffOk 'GetLearningLimitTooltipPostfix leaves the tooltip unchanged while not patched'
+    }
 
     $harmonyType = $hAsm.GetType('HarmonyLib.Harmony', $true)
     $harmonyId = [string](Get-Field 'HarmonyId')
     $harmony = [Activator]::CreateInstance($harmonyType, [object[]]@($harmonyId))
     $install = $skillType.GetMethod('TryInstall', $static)
     $installOk = [bool]$install.Invoke($null, [object[]]@($harmony))
-    Check ($installOk -and [bool](Get-Field 'SkillCapPatched')) 'TryInstall patches DefaultCharacterDevelopmentModel.CalculateLearningLimit'
-    Check ((Get-LogText $log).Contains('SKILL_CAP_PATCH_OK harmony=' + $harmonyId + ' method=DefaultCharacterDevelopmentModel.CalculateLearningLimit max=1024 scope=main-hero-only enabled=True')) 'SKILL_CAP_PATCH_OK log records the patch target, limit and main-hero scope'
-    $modelType = $campAsm.GetType('TaleWorlds.CampaignSystem.GameComponents.DefaultCharacterDevelopmentModel', $true)
-    $targetMethod = $modelType.GetMethod('CalculateLearningLimit')
+    Check ($installOk -and [bool](Get-Field 'SkillCapPatched')) 'TryInstall patches HeroDeveloper.GetFocusFactor'
+    $logText = Get-LogText $log
+    Check ($logText.Contains('SKILL_CAP_PATCH_OK harmony=' + $harmonyId + ' method=HeroDeveloper.GetFocusFactor max=1024 scope=main-hero-only enabled=True')) 'SKILL_CAP_PATCH_OK log records the unprotected gameplay hook, limit and main-hero scope'
+    Check ($logText.Contains('SKILL_CAP_UI_PATCH_OK target=SkillVM.RefreshWithCurrentValues')) 'SKILL_CAP_UI_PATCH_OK log records the SkillVM refresh hook'
+    Check ($logText.Contains('SKILL_CAP_UI_PATCH_OK target=CampaignUIHelper.GetLearningRateTooltip')) 'SKILL_CAP_UI_PATCH_OK log records the learning-rate tooltip hook'
+    Check ($logText.Contains('SKILL_CAP_UI_PATCH_OK target=CampaignUIHelper.GetLearningLimitTooltip')) 'SKILL_CAP_UI_PATCH_OK log records the learning-limit tooltip hook'
+
     $ppType = $hAsm.GetType('HarmonyLib.PatchProcessor', $true)
     $getPatchInfo = $ppType.GetMethod('GetPatchInfo', $static)
-    $patches = $getPatchInfo.Invoke($null, [object[]]@($targetMethod))
-    $ourPostfixes = @($patches.Postfixes | Where-Object { $_.owner -ceq $harmonyId -and $_.PatchMethod -ceq $postfixMethod })
-    Check ($null -ne $patches -and $ourPostfixes.Count -eq 1) 'Harmony reports exactly one installed FreeBattleSize postfix on CalculateLearningLimit'
+    $focusTarget = $heroDeveloperType.GetMethod('GetFocusFactor', [Type[]]@($skillObjectType))
+    $focusPatches = $getPatchInfo.Invoke($null, [object[]]@($focusTarget))
+    $ourFocus = @()
+    if ($null -ne $focusPatches) { $ourFocus = @($focusPatches.Postfixes | Where-Object { $_.owner -ceq $harmonyId -and $_.PatchMethod -ceq $focusPostfix }) }
+    Check ($null -ne $focusTarget -and $ourFocus.Count -eq 1) 'Harmony reports exactly one installed FreeBattleSize postfix on HeroDeveloper.GetFocusFactor'
 
-    # With the patch installed but no live campaign, the postfix still returns safely unchanged.
-    $enIdle = [Activator]::CreateInstance($explainedType, [object[]]@([single]300, [bool]$false, $null))
-    $idleArgs = [object[]]@($enIdle, $null)
-    [void]$postfixMethod.Invoke($null, $idleArgs)
-    Check ([Math]::Abs([single]$idleArgs[0].ResultNumber - 300) -lt 0.001) 'installed postfix returns unchanged when Campaign.Current is unavailable'
+    $refreshTarget = $skillVmType.GetMethod('RefreshWithCurrentValues', $instance)
+    $refreshPatches = $getPatchInfo.Invoke($null, [object[]]@($refreshTarget))
+    $ourRefresh = @()
+    if ($null -ne $refreshPatches) { $ourRefresh = @($refreshPatches.Postfixes | Where-Object { $_.owner -ceq $harmonyId -and $_.PatchMethod -ceq $refreshPostfix }) }
+    Check ($null -ne $refreshTarget -and $ourRefresh.Count -eq 1) 'Harmony reports exactly one installed FreeBattleSize postfix on SkillVM.RefreshWithCurrentValues'
+
+    $rateTipTarget = $helperType.GetMethod('GetLearningRateTooltip', $static)
+    $rateTipPatches = $getPatchInfo.Invoke($null, [object[]]@($rateTipTarget))
+    $ourRateTip = @()
+    if ($null -ne $rateTipPatches) { $ourRateTip = @($rateTipPatches.Postfixes | Where-Object { $_.owner -ceq $harmonyId -and $_.PatchMethod -ceq $rateTooltipPostfix }) }
+    Check ($null -ne $rateTipTarget -and $ourRateTip.Count -eq 1) 'Harmony reports exactly one installed FreeBattleSize postfix on CampaignUIHelper.GetLearningRateTooltip'
+
+    $limitTipTarget = $helperType.GetMethod('GetLearningLimitTooltip', $static)
+    $limitTipPatches = $getPatchInfo.Invoke($null, [object[]]@($limitTipTarget))
+    $ourLimitTip = @()
+    if ($null -ne $limitTipPatches) { $ourLimitTip = @($limitTipPatches.Postfixes | Where-Object { $_.owner -ceq $harmonyId -and $_.PatchMethod -ceq $limitTooltipPostfix }) }
+    Check ($null -ne $limitTipTarget -and $ourLimitTip.Count -eq 1) 'Harmony reports exactly one installed FreeBattleSize postfix on CampaignUIHelper.GetLearningLimitTooltip'
+
+    # Negative contract: the Yigu-guarded model methods must no longer carry our hooks.
+    $modelType = $campAsm.GetType('TaleWorlds.CampaignSystem.GameComponents.DefaultCharacterDevelopmentModel', $true)
+    foreach ($protectedName in @('CalculateLearningLimit', 'CalculateLearningRate')) {
+        $protectedMethod = $modelType.GetMethod($protectedName, $instance)
+        $protectedInfo = $null
+        if ($null -ne $protectedMethod) { $protectedInfo = $getPatchInfo.Invoke($null, [object[]]@($protectedMethod)) }
+        $oursProtected = @()
+        if ($null -ne $protectedInfo) { $oursProtected = @($protectedInfo.Postfixes | Where-Object { $_.owner -ceq $harmonyId }) }
+        Check ($null -ne $protectedMethod -and $oursProtected.Count -eq 0) ('no FreeBattleSize postfix is installed on the Yigu-protected DefaultCharacterDevelopmentModel.' + $protectedName)
+    }
+
+    # With the patches installed but no live campaign/hero, every hook stays inert and silent.
+    $focusArgs = [object[]]@($null, $null, [single]1.5)
+    try { [void]$focusPostfix.Invoke($null, $focusArgs); $focusIdleOk = ([Math]::Abs([single]$focusArgs[2] - 1.5) -lt 0.001) } catch { $focusIdleOk = $false }
+    Check $focusIdleOk 'installed GetFocusFactorPostfix returns unchanged when Campaign.Current/hero is unavailable'
+    try { [void]$refreshPostfix.Invoke($null, [object[]]@($null)); $refreshIdleOk = $true } catch { $refreshIdleOk = $false }
+    Check $refreshIdleOk 'installed RefreshWithCurrentValuesPostfix is inert without a SkillVM instance'
+    $tipArgs = [object[]]@($null, 3, 500, $null, $null)
+    try { [void]$rateTooltipPostfix.Invoke($null, $tipArgs); $tipIdleOk = ($null -eq $tipArgs[4]) } catch { $tipIdleOk = $false }
+    Check $tipIdleOk 'installed GetLearningRateTooltipPostfix is inert without a hero'
+    $limArgs = [object[]]@($null, 3, $null, $null)
+    try { [void]$limitTooltipPostfix.Invoke($null, $limArgs); $limIdleOk = ($null -eq $limArgs[3]) } catch { $limIdleOk = $false }
+    Check $limIdleOk 'installed GetLearningLimitTooltipPostfix is inert without a hero'
 }
 
 Write-Host ("RESULT passed=" + $script:Passed + " failed=" + $script:Failed + " testRoot=" + $testRoot)

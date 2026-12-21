@@ -43,6 +43,8 @@ foreach ($ref in @(
     (Join-Path $gameBin 'TaleWorlds.MountAndBlade.dll'),
     (Join-Path $gameBin 'TaleWorlds.Core.dll'),
     (Join-Path $gameBin 'TaleWorlds.CampaignSystem.dll'),
+    (Join-Path $gameBin 'TaleWorlds.CampaignSystem.ViewModelCollection.dll'),
+    (Join-Path $gameBin 'TaleWorlds.Core.ViewModelCollection.dll'),
     (Join-Path $gameBin 'TaleWorlds.Localization.dll'),
     (Join-Path $gameBin 'TaleWorlds.ObjectSystem.dll'),
     (Join-Path $gameBin 'TaleWorlds.Library.dll'),
