@@ -13,6 +13,7 @@ namespace FreeBattleSize
     public sealed class FreeBattleSizeSettings : AttributeGlobalSettings<FreeBattleSizeSettings>
     {
         private int _targetBattleSize = RuntimeState.Target;
+        private bool _playerSkillCapEnabled = RuntimeState.SkillCapEnabled;
 
         public override string Id { get { return "FreeBattleSize"; } }
         public override string DisplayName { get { return "FreeBattleSize 战场人数"; } }
@@ -39,12 +40,40 @@ namespace FreeBattleSize
             }
         }
 
+        [SettingPropertyBool("突破玩家技能上限", Order = 1, RequireRestart = false,
+            HintText = "仅对玩家主角生效：学习上限提高到引擎硬上限 1024（最高可升到 1023 级），超过 330 后仍可获得技能经验并升级；关闭后立即恢复原版学习上限，同伴与 AI 始终使用原版上限。修改会写回本模组的 config.txt，无需重启游戏。")]
+        [SettingPropertyGroup("技能上限", GroupOrder = 1)]
+        public bool PlayerSkillCapEnabled
+        {
+            get { return _playerSkillCapEnabled; }
+            set
+            {
+                bool oldValue = _playerSkillCapEnabled;
+                bool applied;
+                RuntimeState.TryApplyUiSkillCap(value, out applied);
+                _playerSkillCapEnabled = applied;
+                if (_playerSkillCapEnabled != oldValue || _playerSkillCapEnabled != value)
+                {
+                    OnPropertyChanged("PlayerSkillCapEnabled");
+                }
+            }
+        }
+
         internal void ReconcileFromRuntime(int target)
         {
             if (_targetBattleSize != target)
             {
                 _targetBattleSize = target;
                 OnPropertyChanged("TargetBattleSize");
+            }
+        }
+
+        internal void ReconcilePlayerSkillCapFromRuntime(bool enabled)
+        {
+            if (_playerSkillCapEnabled != enabled)
+            {
+                _playerSkillCapEnabled = enabled;
+                OnPropertyChanged("PlayerSkillCapEnabled");
             }
         }
     }
@@ -66,12 +95,14 @@ namespace FreeBattleSize
             if (settings == null)
             {
                 RuntimeState.Log("MCM_SETTINGS_NOT_READY target=" + RuntimeState.Target
+                    + " skill_cap=" + RuntimeState.SkillCapEnabled
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
             settings.ReconcileFromRuntime(RuntimeState.Target);
+            settings.ReconcilePlayerSkillCapFromRuntime(RuntimeState.SkillCapEnabled);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
-                + " format=" + settings.FormatType);
+                + " skill_cap=" + RuntimeState.SkillCapEnabled + " format=" + settings.FormatType);
         }
     }
 }

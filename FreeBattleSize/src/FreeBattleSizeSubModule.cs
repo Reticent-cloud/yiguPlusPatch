@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.3-mcm-options";
+        internal const string Version = "free-battle-size/0.2.4-skill-cap";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -31,6 +31,10 @@ namespace FreeBattleSize
         internal static bool NativeInstalled;
         internal static int NativePatchCount;
         internal static int Target = 1500;
+        // Player-only skill cap lift: learning limit raised to the engine skill table size.
+        internal const int SkillCapLimit = 1024;
+        internal static bool SkillCapEnabled = true;
+        internal static bool SkillCapPatched;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -43,13 +47,15 @@ namespace FreeBattleSize
             Patched = false;
             NativeInstalled = false;
             NativePatchCount = 0;
+            SkillCapEnabled = true;
+            SkillCapPatched = false;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 skill_cap=True");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -78,6 +84,11 @@ namespace FreeBattleSize
                         Target = Math.Max(MinTarget, Math.Min(MaxTarget, parsedTarget));
                     }
                 }
+                else if (key == "player_skill_cap_enabled")
+                {
+                    bool parsedSkillCap;
+                    if (bool.TryParse(value, out parsedSkillCap)) SkillCapEnabled = parsedSkillCap;
+                }
             }
         }
 
@@ -105,45 +116,47 @@ namespace FreeBattleSize
             Log(tag + " exception=" + ex.GetType().FullName + " message=" + ex.Message);
         }
 
-        private static string DefaultConfigText(int target)
+        private static string DefaultConfigText()
         {
-            return "# FreeBattleSize 0.2.3 native-core with in-game MCM options.\r\n"
+            return "# FreeBattleSize 0.2.4 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
                 + "# Range: 200..4000. 1500 and 2000 are field-tested; higher values are experimental.\r\n"
-                + "target_battle_size=" + target.ToString(CultureInfo.InvariantCulture) + "\r\n";
+                + "target_battle_size=1500\r\n"
+                + "# Raise the main hero's learning limit to the engine skill table size (1024).\r\n"
+                + "# Only the player's main hero is affected; companions and AI heroes keep vanilla limits.\r\n"
+                + "player_skill_cap_enabled=true\r\n";
         }
 
-        // Keep the player's existing comments/formatting and replace only the target value.
-        // The whole file is still written through a sibling temporary file and File.Replace.
-        private static string UpdateConfigText(string text, int target)
+        // Keep the player's existing comments/formatting and replace only the requested
+        // key's value. Every key shares the same line format: key=value.
+        private static string UpdateConfigText(string text, string key, string value)
         {
-            string value = target.ToString(CultureInfo.InvariantCulture);
-            Regex targetLine = new Regex(
-                @"^([ \t]*target_battle_size[ \t]*=[ \t]*)[^\r\n]*",
-                RegexOptions.Multiline | RegexOptions.CultureInvariant);
-            if (targetLine.IsMatch(text))
+            Regex optionLine = new Regex(
+                @"^([ \t]*" + Regex.Escape(key) + @"[ \t]*=[ \t]*)[^\r\n]*",
+                RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+            if (optionLine.IsMatch(text))
             {
-                return targetLine.Replace(text, "${1}" + value);
+                return optionLine.Replace(text, delegate (Match match) { return match.Groups[1].Value + value; });
             }
             string newline = text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
             if (text.Length > 0 && !text.EndsWith("\n", StringComparison.Ordinal) && !text.EndsWith("\r", StringComparison.Ordinal))
             {
                 text += newline;
             }
-            return text + "target_battle_size=" + value + newline;
+            return text + key + "=" + value + newline;
         }
 
-        private static void WriteConfigAtomic(string path, int target)
+        private static void WriteConfigAtomic(string path, string key, string value)
         {
             string directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
             {
                 Directory.CreateDirectory(directory);
             }
-            string original = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : DefaultConfigText(target);
-            string updated = UpdateConfigText(original, target);
+            string original = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : DefaultConfigText();
+            string updated = UpdateConfigText(original, key, value);
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             string backup = path + ".ui-backup";
             bool existed = File.Exists(path);
@@ -198,7 +211,7 @@ namespace FreeBattleSize
                 string path = Path.Combine(ModuleRoot, "config.txt");
                 try
                 {
-                    WriteConfigAtomic(path, normalized);
+                    WriteConfigAtomic(path, "target_battle_size", normalized.ToString(CultureInfo.InvariantCulture));
                     Target = normalized;
                     applied = normalized;
                     Log("CONFIG_UI_SET old=" + oldTarget + " requested=" + requested + " applied=" + normalized
@@ -210,6 +223,42 @@ namespace FreeBattleSize
                     applied = oldTarget;
                     Log("CONFIG_UI_SET_FAILED old=" + oldTarget + " requested=" + requested
                         + " applied=" + oldTarget + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
+
+        // Called by the MCM skill-cap toggle setter. Same persist-then-publish contract
+        // as TryApplyUiTarget, so a failed write never changes the effective setting.
+        internal static bool TryApplyUiSkillCap(bool requested, out bool applied)
+        {
+            lock (ConfigLock)
+            {
+                bool oldValue = SkillCapEnabled;
+                string requestedText = requested ? "true" : "false";
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldValue;
+                    Log("SKILL_CAP_UI_SET_REJECTED old=" + (oldValue ? "true" : "false") + " requested=" + requestedText
+                        + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "player_skill_cap_enabled", requestedText);
+                    SkillCapEnabled = requested;
+                    applied = requested;
+                    Log("SKILL_CAP_UI_SET old=" + (oldValue ? "true" : "false") + " requested=" + requestedText
+                        + " applied=" + requestedText + " persisted=true path=" + path + " next_skill_gain=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldValue;
+                    Log("SKILL_CAP_UI_SET_FAILED old=" + (oldValue ? "true" : "false") + " requested=" + requestedText
+                        + " applied=" + (oldValue ? "true" : "false") + " persisted=false error="
+                        + ex.GetType().Name + ":" + ex.Message);
                     return false;
                 }
             }
@@ -335,6 +384,7 @@ namespace FreeBattleSize
                     + System.Diagnostics.Process.GetCurrentProcess().Id
                     + " enabled=" + RuntimeState.Enabled
                     + " target=" + RuntimeState.Target
+                    + " skill_cap_enabled=" + RuntimeState.SkillCapEnabled
                     + " mode=native-core-pending");
                 try
                 {
@@ -370,18 +420,23 @@ namespace FreeBattleSize
                     + " target_soldiers=" + RuntimeState.Target
                     + " max_target=" + RuntimeState.MaxTarget
                     + " mount_agents_are_additive=true; native install is fail-closed at main menu");
+                // Optional and independently fail-soft: a failed skill patch leaves the
+                // player at vanilla learning limits without disabling the battle-size layer.
+                SkillCapPatches.TryInstall(_harmony);
             }
             catch (Exception ex)
             {
                 RuntimeState.Enabled = false;
                 RuntimeState.Patched = false;
+                RuntimeState.SkillCapPatched = false;
                 RuntimeState.LogException("PATCH_FAILED_DISABLED", ex);
             }
         }
 
         protected override void OnSubModuleUnloaded()
         {
-            RuntimeState.Log("SUBMODULE_UNLOADED patched=" + RuntimeState.Patched);
+            RuntimeState.Log("SUBMODULE_UNLOADED patched=" + RuntimeState.Patched
+                + " skill_cap_patched=" + RuntimeState.SkillCapPatched);
             try
             {
                 if (_harmony != null) _harmony.UnpatchAll(RuntimeState.HarmonyId);
@@ -391,6 +446,7 @@ namespace FreeBattleSize
                 RuntimeState.LogException("UNPATCH_ERROR", ex);
             }
             RuntimeState.Patched = false;
+            RuntimeState.SkillCapPatched = false;
             base.OnSubModuleUnloaded();
         }
 
@@ -409,7 +465,10 @@ namespace FreeBattleSize
                 }
             }
             RuntimeState.Log("GAME_READY enabled=" + RuntimeState.Enabled + " patched=" + RuntimeState.Patched
-                + " native_installed=" + RuntimeState.NativeInstalled + " target=" + RuntimeState.Target);
+                + " native_installed=" + RuntimeState.NativeInstalled + " target=" + RuntimeState.Target
+                + " skill_cap_enabled=" + RuntimeState.SkillCapEnabled
+                + " skill_cap_patched=" + RuntimeState.SkillCapPatched
+                + " skill_cap_limit=" + RuntimeState.SkillCapLimit);
         }
 
         public override void OnMissionBehaviorInitialize(Mission mission)

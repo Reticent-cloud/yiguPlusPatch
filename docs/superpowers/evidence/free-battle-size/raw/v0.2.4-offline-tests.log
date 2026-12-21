@@ -1,0 +1,110 @@
+PASS offline suite runs on .NET Framework (Harmony host requirement)
+TestRoot=C:\Users\Admin\AppData\Local\Temp\fbs-mcm-offline-b82fbb8515e54d72b695f7fecde41bbe
+PASS assembly references MCMv5
+PASS assembly references campaign and localization for the skill model patch
+PASS settings type is public sealed
+PASS settings derives from AttributeGlobalSettings<T>
+PASS runtime version is v0.2.4-skill-cap
+PASS RuntimeState.Target defaults to 1500
+PASS RuntimeState.SkillCapLimit is 1024 (engine skill table size)
+PASS RuntimeState.SkillCapEnabled defaults to true
+PASS RuntimeState.SkillCapPatched defaults to false before install
+PASS new settings object reads runtime default 1500
+PASS new settings object reads runtime skill-cap default true
+PASS MCM settings Id
+PASS MCM display name
+PASS MCM folder name
+PASS MCM format is none (no second JSON source of truth)
+PASS target property has one MCM SettingPropertyInteger attribute
+PASS MCM slider range is 200..4000
+PASS MCM slider label
+PASS MCM option does not require a restart
+PASS MCM hint states tested tiers, persistence and next-battle effect
+PASS MCM property group
+PASS PlayerSkillCapEnabled is a bool property
+PASS skill-cap property has one MCM SettingPropertyBool attribute
+PASS MCM skill-cap toggle label
+PASS MCM skill-cap toggle does not require a restart
+PASS MCM skill-cap hint states limit, main-hero scope, persistence and restart policy
+PASS MCM skill-cap property group
+PASS MCMv5 assembly loaded by tests
+PASS shipped config.txt contains player_skill_cap_enabled=true
+PASS shipped config.txt enables the module
+PASS shipped config.txt loads target 2000
+PASS shipped config.txt enables the player skill-cap lift
+PASS RuntimeState.ModuleRoot follows moved artifacts
+PASS UI setter updates bound property to 1500
+PASS UI setter publishes 1500 to RuntimeState.Target (next getter read)
+PASS atomic save changes only target value and preserves comments/enabled/line endings
+PASS no temp or backup files remain after success
+PASS success log records old/new/persisted/path/next_battle
+PASS new settings instance reads updated runtime target
+PASS lower boundary 200 persists
+PASS upper boundary 4000 persists
+PASS out-of-range high request clamps to 4000 everywhere
+PASS out-of-range low request clamps to 200 everywhere
+PASS switching back to 2000 restores shipped config bytes
+PASS no failed-write log during successful round trips
+PASS UI toggle publishes false to runtime
+PASS skill-cap save changes only its value and preserves comments/newlines
+PASS skill-cap save keeps the target value
+PASS no temp or backup files remain after skill-cap success
+PASS skill-cap success log records old/new/persisted/path
+PASS new settings instance reads updated runtime skill-cap
+PASS target edit preserves skill-cap=false
+PASS target round trip preserves skill-cap=false bytes
+PASS UI toggle publishes true to runtime
+PASS toggling skill-cap back to true restores shipped config bytes
+PASS bound property stays 2000 after failed write
+PASS runtime target stays 2000 after failed write
+PASS config bytes unchanged after failed write
+PASS no temp or backup files remain after failed write
+PASS failure log keeps old target and marks persisted=false
+PASS bound skill-cap stays true after failed write
+PASS runtime skill-cap stays true after failed write
+PASS config bytes unchanged after failed skill-cap write
+PASS no temp or backup files remain after failed skill-cap write
+PASS skill-cap failure log keeps old state and marks persisted=false
+PASS unavailable module root leaves target at 2000
+PASS unavailable module root leaves skill-cap at true
+PASS unavailable module root is logged as rejected
+PASS unavailable module root skill-cap is logged as rejected
+PASS rejected write leaves existing config bytes unchanged
+PASS first UI save without config.txt publishes 2500
+PASS first UI save without config.txt creates it
+PASS created config is enabled with 2500 and v0.2.4 comments
+PASS created config ships the skill-cap lift enabled
+PASS first-save log uses previous in-memory target
+PASS missing target appends one line and preserves enabled=false/comments
+PASS missing target with LF and no trailing newline is appended cleanly
+PASS all duplicate/whitespace target lines are replaced, other bytes preserved
+PASS duplicate-key file update publishes 1900
+PASS fresh-module writes leave no temp or backup files
+PASS missing skill-cap key appends one lowercase false line
+PASS target edit after missing skill-cap key preserves both values
+PASS skill-cap toggle true replaces only its value
+PASS fresh skill-cap edits publish runtime state
+PASS all duplicate/whitespace skill-cap lines are replaced, LF/no-tail bytes preserved
+PASS skill-cap writes leave no temp or backup files
+PASS fresh skill-cap save logs persisted=true with path
+PASS reloaded shipped config returns runtime target to 2000
+PASS reloaded shipped config returns runtime skill-cap to true
+PASS early settings object starts at 2000
+PASS early settings object starts with skill-cap true
+PASS ReconcileFromRuntime adopts loaded target 1500 without writing
+PASS ReconcilePlayerSkillCapFromRuntime adopts false without writing
+PASS ReconcilePlayerSkillCapFromRuntime leaves runtime state unchanged
+PASS ReconcilePlayerSkillCapFromRuntime adopts true again
+PASS reconcile methods are read-only for config.txt
+PASS Harmony assembly is available for the offline patch-contract check
+PASS SkillCapPatches type exists in the built assembly
+PASS CalculateLearningLimitPostfix exists
+PASS postfix is (ref ExplainedNumber __result, IReadOnlyPropertyOwner<CharacterAttribute> characterAttributes)
+PASS RaiseLearningLimit lifts a 330.4 learning limit to 1024 using a real ExplainedNumber
+PASS RaiseLearningLimit never lowers a limit already above 1024
+PASS postfix leaves the learning limit unchanged while not patched
+PASS TryInstall patches DefaultCharacterDevelopmentModel.CalculateLearningLimit
+PASS SKILL_CAP_PATCH_OK log records the patch target, limit and main-hero scope
+PASS Harmony reports exactly one installed FreeBattleSize postfix on CalculateLearningLimit
+PASS installed postfix returns unchanged when Campaign.Current is unavailable
+RESULT passed=108 failed=0 testRoot=C:\Users\Admin\AppData\Local\Temp\fbs-mcm-offline-b82fbb8515e54d72b695f7fecde41bbe
