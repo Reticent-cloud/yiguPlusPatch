@@ -1,4 +1,4 @@
-# FreeBattleSize 0.2.6 native-core with in-game MCM options.
+# FreeBattleSize 0.2.7 native-core with in-game MCM options.
 # enabled=false skips the native instruction patch and the managed override.
 enabled=true
 # Requested soldiers for the player's side in a field battle.
@@ -10,3 +10,7 @@ siege_battle_size=1000
 # Raise the main hero's learning limit to the engine skill table size (1024).
 # Only the player's main hero is affected; companions and AI heroes keep vanilla limits.
 player_skill_cap_enabled=true
+# Cap only the main hero's riding-derived mount maneuver (turning). Range: 100..1024, default 330.
+# Does not lower Riding levels or mount speed; companions and AI are unaffected.
+player_riding_cap=330
+player_riding_cap_enabled=true

@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.6-siege-size";
+        internal const string Version = "free-battle-size/0.2.7-riding-cap";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -37,6 +37,13 @@ namespace FreeBattleSize
         internal const int SkillCapLimit = 1024;
         internal static bool SkillCapEnabled = true;
         internal static bool SkillCapPatched;
+        // Player-only riding maneuver cap: the Riding-dependent part of the main
+        // rider's MountManeuver is evaluated at this effective Riding value.
+        internal const int RidingCapMin = 100;
+        internal const int RidingCapMax = 1024;
+        internal static int RidingCap = 330;
+        internal static bool RidingCapEnabled = true;
+        internal static bool RidingCapPatched;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -52,13 +59,16 @@ namespace FreeBattleSize
             NativePatchCount = 0;
             SkillCapEnabled = true;
             SkillCapPatched = false;
+            RidingCap = 330;
+            RidingCapEnabled = true;
+            RidingCapPatched = false;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -105,6 +115,24 @@ namespace FreeBattleSize
                     bool parsedSkillCap;
                     if (bool.TryParse(value, out parsedSkillCap)) SkillCapEnabled = parsedSkillCap;
                 }
+                else if (key == "player_riding_cap")
+                {
+                    int parsedRidingCap;
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedRidingCap))
+                    {
+                        if (parsedRidingCap < RidingCapMin || parsedRidingCap > RidingCapMax)
+                        {
+                            Log("CONFIG_RANGE_CLAMP key=player_riding_cap requested=" + parsedRidingCap.ToString(CultureInfo.InvariantCulture)
+                                + " min=" + RidingCapMin + " max=" + RidingCapMax);
+                        }
+                        RidingCap = Math.Max(RidingCapMin, Math.Min(RidingCapMax, parsedRidingCap));
+                    }
+                }
+                else if (key == "player_riding_cap_enabled")
+                {
+                    bool parsedRidingCapEnabled;
+                    if (bool.TryParse(value, out parsedRidingCapEnabled)) RidingCapEnabled = parsedRidingCapEnabled;
+                }
             }
         }
 
@@ -134,7 +162,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# FreeBattleSize 0.2.6 native-core with in-game MCM options.\r\n"
+            return "# FreeBattleSize 0.2.7 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -145,7 +173,11 @@ namespace FreeBattleSize
                 + "siege_battle_size=1000\r\n"
                 + "# Raise the main hero's learning limit to the engine skill table size (1024).\r\n"
                 + "# Only the player's main hero is affected; companions and AI heroes keep vanilla limits.\r\n"
-                + "player_skill_cap_enabled=true\r\n";
+                + "player_skill_cap_enabled=true\r\n"
+                + "# Cap only the main rider's Riding-dependent contribution to the mount's maneuver (turning).\r\n"
+                + "# Range: 100..1024. Default: 330. It does not lower skill levels, speed, or companions/AI.\r\n"
+                + "player_riding_cap=330\r\n"
+                + "player_riding_cap_enabled=true\r\n";
         }
 
         // Keep the player's existing comments/formatting and replace only the requested
@@ -312,6 +344,75 @@ namespace FreeBattleSize
                     Log("SKILL_CAP_UI_SET_FAILED old=" + (oldValue ? "true" : "false") + " requested=" + requestedText
                         + " applied=" + (oldValue ? "true" : "false") + " persisted=false error="
                         + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
+
+        // Called by the MCM riding-cap slider setter. Persist first, then publish the
+        // new cap. A failed write leaves RidingCap unchanged.
+        internal static bool TryApplyUiRidingCap(int requested, out int applied)
+        {
+            lock (ConfigLock)
+            {
+                int oldCap = RidingCap;
+                int normalized = Math.Max(RidingCapMin, Math.Min(RidingCapMax, requested));
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldCap;
+                    Log("RIDING_CAP_UI_SET_REJECTED old=" + oldCap + " requested=" + requested + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "player_riding_cap", normalized.ToString(CultureInfo.InvariantCulture));
+                    RidingCap = normalized;
+                    applied = normalized;
+                    Log("RIDING_CAP_UI_SET old=" + oldCap + " requested=" + requested + " applied=" + normalized
+                        + " persisted=true path=" + path + " next_battle=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldCap;
+                    Log("RIDING_CAP_UI_SET_FAILED old=" + oldCap + " requested=" + requested
+                        + " applied=" + oldCap + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
+
+        // Called by the MCM riding-cap toggle setter. Same persist-then-publish contract.
+        internal static bool TryApplyUiRidingCapEnabled(bool requested, out bool applied)
+        {
+            lock (ConfigLock)
+            {
+                bool oldValue = RidingCapEnabled;
+                string requestedText = requested ? "true" : "false";
+                string oldText = oldValue ? "true" : "false";
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldValue;
+                    Log("RIDING_CAP_ENABLED_UI_SET_REJECTED old=" + oldText + " requested=" + requestedText
+                        + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "player_riding_cap_enabled", requestedText);
+                    RidingCapEnabled = requested;
+                    applied = requested;
+                    Log("RIDING_CAP_ENABLED_UI_SET old=" + oldText + " requested=" + requestedText
+                        + " applied=" + requestedText + " persisted=true path=" + path + " next_battle=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldValue;
+                    Log("RIDING_CAP_ENABLED_UI_SET_FAILED old=" + oldText + " requested=" + requestedText
+                        + " applied=" + oldText + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
                     return false;
                 }
             }
@@ -493,6 +594,8 @@ namespace FreeBattleSize
                     + " target=" + RuntimeState.Target
                     + " siege_target=" + RuntimeState.SiegeTarget
                     + " skill_cap_enabled=" + RuntimeState.SkillCapEnabled
+                    + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
+                    + " riding_cap=" + RuntimeState.RidingCap
                     + " mode=native-core-pending");
                 try
                 {
@@ -527,12 +630,16 @@ namespace FreeBattleSize
                 // Optional and independently fail-soft: a failed skill patch leaves the
                 // player at vanilla learning limits without disabling the battle-size layer.
                 SkillCapPatches.TryInstall(_harmony);
+                // Optional and independently fail-soft: a failed riding cap leaves the
+                // player at vanilla steering without disabling the battle-size layer.
+                RidingCapPatches.TryInstall(_harmony);
             }
             catch (Exception ex)
             {
                 RuntimeState.Enabled = false;
                 RuntimeState.Patched = false;
                 RuntimeState.SkillCapPatched = false;
+                RuntimeState.RidingCapPatched = false;
                 RuntimeState.LogException("PATCH_FAILED_DISABLED", ex);
             }
         }
@@ -540,7 +647,8 @@ namespace FreeBattleSize
         protected override void OnSubModuleUnloaded()
         {
             RuntimeState.Log("SUBMODULE_UNLOADED patched=" + RuntimeState.Patched
-                + " skill_cap_patched=" + RuntimeState.SkillCapPatched);
+                + " skill_cap_patched=" + RuntimeState.SkillCapPatched
+                + " riding_cap_patched=" + RuntimeState.RidingCapPatched);
             try
             {
                 if (_harmony != null) _harmony.UnpatchAll(RuntimeState.HarmonyId);
@@ -551,6 +659,7 @@ namespace FreeBattleSize
             }
             RuntimeState.Patched = false;
             RuntimeState.SkillCapPatched = false;
+            RuntimeState.RidingCapPatched = false;
             base.OnSubModuleUnloaded();
         }
 
@@ -573,7 +682,10 @@ namespace FreeBattleSize
                 + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap_enabled=" + RuntimeState.SkillCapEnabled
                 + " skill_cap_patched=" + RuntimeState.SkillCapPatched
-                + " skill_cap_limit=" + RuntimeState.SkillCapLimit);
+                + " skill_cap_limit=" + RuntimeState.SkillCapLimit
+                + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
+                + " riding_cap=" + RuntimeState.RidingCap
+                + " riding_cap_patched=" + RuntimeState.RidingCapPatched);
         }
 
         public override void OnMissionBehaviorInitialize(Mission mission)

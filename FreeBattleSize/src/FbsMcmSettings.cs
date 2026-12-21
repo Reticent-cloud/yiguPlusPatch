@@ -15,6 +15,8 @@ namespace FreeBattleSize
         private int _targetBattleSize = RuntimeState.Target;
         private int _siegeBattleSize = RuntimeState.SiegeTarget;
         private bool _playerSkillCapEnabled = RuntimeState.SkillCapEnabled;
+        private bool _playerRidingCapEnabled = RuntimeState.RidingCapEnabled;
+        private int _playerRidingCap = RuntimeState.RidingCap;
 
         public override string Id { get { return "FreeBattleSize"; } }
         public override string DisplayName { get { return "FreeBattleSize 战场人数"; } }
@@ -80,6 +82,45 @@ namespace FreeBattleSize
             }
         }
 
+        [SettingPropertyBool("限制骑术操控", Order = 0, RequireRestart = false,
+            HintText = "仅对玩家主角亲自骑乘的马匹生效：把转向（机动）中由骑术带来的部分限制在下面的等级，避免高骑术时按 A/D 转向过灵、原地打转。不会降低骑术等级或马匹速度，同伴与 AI 始终不受影响；骑术继续升级也不会让转向继续变快。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
+        [SettingPropertyGroup("骑术操控", GroupOrder = 2)]
+        public bool PlayerRidingCapEnabled
+        {
+            get { return _playerRidingCapEnabled; }
+            set
+            {
+                bool oldValue = _playerRidingCapEnabled;
+                bool applied;
+                RuntimeState.TryApplyUiRidingCapEnabled(value, out applied);
+                _playerRidingCapEnabled = applied;
+                if (_playerRidingCapEnabled != oldValue || _playerRidingCapEnabled != value)
+                {
+                    OnPropertyChanged("PlayerRidingCapEnabled");
+                }
+            }
+        }
+
+        [SettingPropertyInteger("骑术操控等级上限", RuntimeState.RidingCapMin, RuntimeState.RidingCapMax, "0",
+            Order = 1, RequireRestart = false,
+            HintText = "玩家主骑手用于坐骑转向（机动）的骑术等级上限，范围 100–1024，默认 330（原版封顶附近）。只影响骑术带来的转向加成，不降低骑术等级、不影响马匹速度、不放大其他加成；同伴与 AI 始终不受影响。骑术继续升级超过此上限时，转向加成就停在这里。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
+        [SettingPropertyGroup("骑术操控", GroupOrder = 2)]
+        public int PlayerRidingCap
+        {
+            get { return _playerRidingCap; }
+            set
+            {
+                int oldValue = _playerRidingCap;
+                int applied;
+                RuntimeState.TryApplyUiRidingCap(value, out applied);
+                _playerRidingCap = applied;
+                if (_playerRidingCap != oldValue || _playerRidingCap != value)
+                {
+                    OnPropertyChanged("PlayerRidingCap");
+                }
+            }
+        }
+
         internal void ReconcileFromRuntime(int target, int siegeTarget)
         {
             if (_targetBattleSize != target)
@@ -100,6 +141,20 @@ namespace FreeBattleSize
             {
                 _playerSkillCapEnabled = enabled;
                 OnPropertyChanged("PlayerSkillCapEnabled");
+            }
+        }
+
+        internal void ReconcileRidingCapFromRuntime(bool enabled, int cap)
+        {
+            if (_playerRidingCapEnabled != enabled)
+            {
+                _playerRidingCapEnabled = enabled;
+                OnPropertyChanged("PlayerRidingCapEnabled");
+            }
+            if (_playerRidingCap != cap)
+            {
+                _playerRidingCap = cap;
+                OnPropertyChanged("PlayerRidingCap");
             }
         }
     }
@@ -123,14 +178,20 @@ namespace FreeBattleSize
                 RuntimeState.Log("MCM_SETTINGS_NOT_READY target=" + RuntimeState.Target
                     + " siege_target=" + RuntimeState.SiegeTarget
                     + " skill_cap=" + RuntimeState.SkillCapEnabled
+                    + " riding_cap=" + RuntimeState.RidingCap
+                    + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
             settings.ReconcileFromRuntime(RuntimeState.Target, RuntimeState.SiegeTarget);
             settings.ReconcilePlayerSkillCapFromRuntime(RuntimeState.SkillCapEnabled);
+            settings.ReconcileRidingCapFromRuntime(RuntimeState.RidingCapEnabled, RuntimeState.RidingCap);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
                 + " siege_target=" + RuntimeState.SiegeTarget
-                + " skill_cap=" + RuntimeState.SkillCapEnabled + " format=" + settings.FormatType);
+                + " skill_cap=" + RuntimeState.SkillCapEnabled
+                + " riding_cap=" + RuntimeState.RidingCap
+                + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
+                + " format=" + settings.FormatType);
         }
     }
 }

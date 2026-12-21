@@ -42,6 +42,7 @@ foreach ($ref in @(
     $mcm,
     (Join-Path $gameBin 'TaleWorlds.MountAndBlade.dll'),
     (Join-Path $gameBin 'TaleWorlds.Core.dll'),
+    (Join-Path $gameBin 'TaleWorlds.SaveSystem.dll'),
     (Join-Path $gameBin 'TaleWorlds.CampaignSystem.dll'),
     (Join-Path $gameBin 'TaleWorlds.CampaignSystem.ViewModelCollection.dll'),
     (Join-Path $gameBin 'TaleWorlds.Core.ViewModelCollection.dll'),
@@ -57,6 +58,7 @@ foreach ($ref in @(
 $cscArgs += (Join-Path $PSScriptRoot 'src\FreeBattleSizeSubModule.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\FbsMcmSettings.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\SkillCapPatches.cs')
+$cscArgs += (Join-Path $PSScriptRoot 'src\RidingCapPatches.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 

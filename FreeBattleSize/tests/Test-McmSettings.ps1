@@ -7,9 +7,10 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.6 MCM settings page (field battle size plus a
-# separate siege/defence/sally-out battle size), its config.txt persistence and the
-# player skill-cap patch contract. These do not start Bannerlord or touch the
+# Offline contract tests for the v0.2.7 MCM settings page (field battle size plus a
+# separate siege/defence/sally-out battle size), its config.txt persistence, the
+# player skill-cap patch contract and the player riding-maneuver cap patch contract.
+# These do not start Bannerlord or touch the
 # installed mod. Run with Windows PowerShell 5.1 (powershell.exe -File ...): the suite
 # loads the game's Harmony 2.4.2 into the test process, and that Harmony build rejects
 # the CoreCLR host of pwsh 7 (PlatformNotSupportedException). The file is UTF-8 with BOM
@@ -111,6 +112,15 @@ function Set-SiegeSetting([object]$Settings, [int]$Value) {
     [void]$p.SetValue($Settings, $Value)
 }
 function Get-SkillCapEnabled { return [bool](Get-Field 'SkillCapEnabled') }
+function Get-RideField([string]$Name) {
+    $f = $rt.GetField($Name, $static)
+    if ($null -eq $f) { return $null }
+    return $f.GetValue($null)
+}
+function Set-RideCompatField([string]$Name, $Value) {
+    $f = $rt.GetField($Name, $static)
+    if ($null -ne $f) { $f.SetValue($null, $Value) }
+}
 function Invoke-LoadConfig {
     [void]$rt.GetMethod('LoadConfig', $static).Invoke($null, @())
 }
@@ -122,17 +132,28 @@ Check ($references -contains 'TaleWorlds.CampaignSystem' -and $references -conta
 Check ($references -contains 'TaleWorlds.CampaignSystem.ViewModelCollection' -and $references -contains 'TaleWorlds.Core.ViewModelCollection') 'assembly references the view-model collections for the skill sheet and tooltip hooks'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.6-siege-size') 'runtime version is v0.2.6-siege-size'
+Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.7-riding-cap') 'runtime version is v0.2.7-riding-cap'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
 Check ((Get-SkillCapEnabled)) 'RuntimeState.SkillCapEnabled defaults to true'
 Check (-not [bool](Get-Field 'SkillCapPatched')) 'RuntimeState.SkillCapPatched defaults to false before install'
+Check ((Get-RideField 'RidingCapMin') -eq 100 -and (Get-RideField 'RidingCapMax') -eq 1024) 'RuntimeState riding cap range is 100..1024'
+Check ((Get-RideField 'RidingCap') -eq 330) 'RuntimeState.RidingCap defaults to 330'
+Check ((Get-RideField 'RidingCapEnabled') -eq $true) 'RuntimeState.RidingCapEnabled defaults to true'
+Check ((Get-RideField 'RidingCapPatched') -eq $false) 'RuntimeState.RidingCapPatched defaults to false before install'
 
 $s = [Activator]::CreateInstance($settingsType)
 Check ($s.TargetBattleSize -eq 1500) 'new settings object reads runtime default 1500'
 Check ((Get-SiegeSetting $s) -eq 1000) 'new settings object reads runtime siege default 1000'
 Check ($s.PlayerSkillCapEnabled) 'new settings object reads runtime skill-cap default true'
+$rideCapProp = $settingsType.GetProperty('PlayerRidingCap')
+$rideToggleProp = $settingsType.GetProperty('PlayerRidingCapEnabled')
+$hasRideUI = ($null -ne $rideCapProp -and $null -ne $rideToggleProp)
+if ($hasRideUI) {
+    Check ($s.PlayerRidingCap -eq 330) 'new settings object reads runtime riding cap default 330'
+    Check ($s.PlayerRidingCapEnabled) 'new settings object reads runtime riding toggle default true'
+}
 Check ($s.Id -ceq 'FreeBattleSize') 'MCM settings Id'
 Check ($s.DisplayName -ceq 'FreeBattleSize 战场人数') 'MCM display name'
 Check ($s.FolderName -ceq 'FreeBattleSize') 'MCM folder name'
@@ -182,17 +203,53 @@ if ($boolAttr.Count -eq 1) {
 Check ($skillGroupAttr.Count -eq 1 -and $skillGroupAttr[0].GroupName -ceq '技能上限' -and $skillGroupAttr[0].GroupOrder -eq 1) 'MCM skill-cap property group'
 Check ($mcmAsm.GetName().Name -eq 'MCMv5') 'MCMv5 assembly loaded by tests'
 
+$rideCapAttr = @()
+$rideCapGroupAttr = @()
+if ($null -ne $rideCapProp) {
+    $rideCapAttr = @($rideCapProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyIntegerAttribute' })
+    $rideCapGroupAttr = @($rideCapProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+}
+Check ($null -ne $rideCapProp -and $rideCapProp.PropertyType -eq [int]) 'PlayerRidingCap is an int property'
+Check ($rideCapAttr.Count -eq 1) 'riding cap property has one MCM SettingPropertyInteger attribute'
+if ($rideCapAttr.Count -eq 1) {
+    $ra = $rideCapAttr[0]
+    Check ($ra.MinValue -eq 100 -and $ra.MaxValue -eq 1024) 'MCM riding cap slider range is 100..1024'
+    Check ($ra.DisplayName -ceq '骑术操控等级上限') 'MCM riding cap slider label'
+    Check (-not $ra.RequireRestart) 'MCM riding cap option does not require a restart'
+    Check ($ra.HintText.Contains('330') -and $ra.HintText.Contains('1024') -and $ra.HintText.Contains('骑术') -and $ra.HintText.Contains('config.txt') -and $ra.HintText.Contains('下一场') -and $ra.HintText.Contains('无需重启') -and $ra.HintText.Contains('同伴') -and $ra.HintText.Contains('AI') -and $ra.HintText.Contains('升级')) 'MCM riding cap hint states default, range, scope, persistence and restart policy'
+}
+Check ($rideCapGroupAttr.Count -eq 1 -and $rideCapGroupAttr[0].GroupName -ceq '骑术操控' -and $rideCapGroupAttr[0].GroupOrder -eq 2) 'MCM riding cap property group'
+
+$rideToggleAttr = @()
+$rideToggleGroupAttr = @()
+if ($null -ne $rideToggleProp) {
+    $rideToggleAttr = @($rideToggleProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyBoolAttribute' })
+    $rideToggleGroupAttr = @($rideToggleProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+}
+Check ($null -ne $rideToggleProp -and $rideToggleProp.PropertyType -eq [bool]) 'PlayerRidingCapEnabled is a bool property'
+Check ($rideToggleAttr.Count -eq 1) 'riding cap toggle has one MCM SettingPropertyBool attribute'
+if ($rideToggleAttr.Count -eq 1) {
+    $rtAttr = $rideToggleAttr[0]
+    Check ($rtAttr.DisplayName -ceq '限制骑术操控') 'MCM riding cap toggle label'
+    Check (-not $rtAttr.RequireRestart) 'MCM riding cap toggle does not require a restart'
+    Check ($rtAttr.HintText.Contains('玩家') -and $rtAttr.HintText.Contains('转向') -and $rtAttr.HintText.Contains('升级') -and $rtAttr.HintText.Contains('config.txt') -and $rtAttr.HintText.Contains('下一场') -and $rtAttr.HintText.Contains('无需重启') -and $rtAttr.HintText.Contains('同伴') -and $rtAttr.HintText.Contains('AI')) 'MCM riding toggle hint states scope, what is capped, persistence and restart policy'
+}
+Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -ceq '骑术操控' -and $rideToggleGroupAttr[0].GroupOrder -eq 2) 'MCM riding toggle property group'
+
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# FreeBattleSize 0.2.6')) 'shipped config.txt header names 0.2.6'
+Check ($originalText.Contains('# FreeBattleSize 0.2.7')) 'shipped config.txt header names 0.2.7'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
+Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
+Check ($originalText.Contains('player_riding_cap_enabled=true')) 'shipped config.txt contains player_riding_cap_enabled=true'
 Invoke-LoadConfig
 Check ([bool](Get-Field 'Enabled')) 'shipped config.txt enables the module'
 Check ((Get-Target) -eq 2000) 'shipped config.txt loads target 2000'
 Check ((Get-SiegeTarget) -eq 1000) 'shipped config.txt loads siege target 1000'
 Check ((Get-SkillCapEnabled)) 'shipped config.txt enables the player skill-cap lift'
 Check ((Get-Field 'ModuleRoot') -ceq (Resolve-Path -LiteralPath $installed).Path) 'RuntimeState.ModuleRoot follows moved artifacts'
+Check ((Get-RideField 'RidingCap') -eq 330 -and (Get-RideField 'RidingCapEnabled') -eq $true) 'shipped config.txt loads riding cap 330 and toggle true'
 
 # --- Load clamps both targets independently --------------------------------
 [IO.File]::WriteAllText($cfg, "enabled=true`r`ntarget_battle_size=9999`r`nsiege_battle_size=1`r`nplayer_skill_cap_enabled=true`r`n", [Text.UTF8Encoding]::new($false))
@@ -205,6 +262,26 @@ Check ($clampLog.Contains('CONFIG_RANGE_CLAMP key=siege_battle_size requested=1 
 [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
 Invoke-LoadConfig
 Check ((Get-Target) -eq 2000 -and (Get-SiegeTarget) -eq 1000) 'restoring shipped config restores both runtime targets'
+
+# --- Riding cap config loads, clamps and defaults independently ------------
+$rideSavedText = $originalText
+[IO.File]::WriteAllText($cfg, $originalText.Replace('player_riding_cap=330', 'player_riding_cap=9999'), [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'RidingCap') -eq 1024) 'config riding cap above range clamps to 1024'
+Check ((Get-LogText $log).Contains('CONFIG_RANGE_CLAMP key=player_riding_cap requested=9999 min=100 max=1024')) 'riding cap high clamp log names key and bounds'
+[IO.File]::WriteAllText($cfg, $originalText.Replace('player_riding_cap=330', 'player_riding_cap=50'), [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'RidingCap') -eq 100) 'config riding cap below range clamps to 100'
+Check ((Get-LogText $log).Contains('CONFIG_RANGE_CLAMP key=player_riding_cap requested=50 min=100 max=1024')) 'riding cap low clamp log names key and bounds'
+[IO.File]::WriteAllText($cfg, "enabled=true`r`ntarget_battle_size=2000`r`n", [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'RidingCap') -eq 330 -and (Get-RideField 'RidingCapEnabled') -eq $true) 'missing riding keys fall back to 330 and true'
+[IO.File]::WriteAllText($cfg, $originalText.Replace('player_riding_cap_enabled=true', 'player_riding_cap_enabled=false'), [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'RidingCapEnabled') -eq $false) 'config player_riding_cap_enabled=false disables the riding cap'
+[IO.File]::WriteAllText($cfg, $rideSavedText, [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+Check ((Get-RideField 'RidingCap') -eq 330 -and (Get-RideField 'RidingCapEnabled') -eq $true -and (Get-Target) -eq 2000) 'restoring shipped config restores riding defaults and target'
 
 $s.TargetBattleSize = 1500
 Check ($s.TargetBattleSize -eq 1500) 'UI setter updates bound property to 1500'
@@ -280,6 +357,51 @@ $s.PlayerSkillCapEnabled = $true
 Check ($s.PlayerSkillCapEnabled -and (Get-SkillCapEnabled)) 'UI toggle publishes true to runtime'
 Check ((Read-Text $cfg) -ceq $originalText) 'toggling skill-cap back to true restores shipped config bytes'
 
+# --- Riding cap UI persists only its own key and keeps both targets --------
+if ($hasRideUI) {
+    $rideSettings = [Activator]::CreateInstance($settingsType)
+    $rideSettings.PlayerRidingCap = 450
+    Check ($rideSettings.PlayerRidingCap -eq 450 -and (Get-RideField 'RidingCap') -eq 450) 'riding cap UI publishes 450 to runtime'
+    Check ((Read-Text $cfg) -ceq $originalText.Replace('player_riding_cap=330', 'player_riding_cap=450')) 'riding cap save changes only its value and preserves comments/newlines'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after riding cap success'
+    Check ((Get-LogText $log).Contains('RIDING_CAP_UI_SET old=330 requested=450 applied=450 persisted=true path=' + $cfg + ' next_battle=true')) 'riding cap success log records old/new/persisted/path/next_battle'
+    Check (([Activator]::CreateInstance($settingsType)).PlayerRidingCap -eq 450) 'new settings instance reads updated runtime riding cap'
+    $rideSettings.PlayerRidingCap = 100
+    Check ($rideSettings.PlayerRidingCap -eq 100 -and (Read-Text $cfg).Contains('player_riding_cap=100')) 'riding cap 100 at lower bound is accepted'
+    $rideSettings.PlayerRidingCap = 1024
+    Check ($rideSettings.PlayerRidingCap -eq 1024 -and (Read-Text $cfg).Contains('player_riding_cap=1024')) 'riding cap 1024 at upper bound is accepted'
+    $rideSettings.PlayerRidingCap = 99
+    Check ($rideSettings.PlayerRidingCap -eq 100 -and (Read-Text $cfg).Contains('player_riding_cap=100')) 'riding cap 99 clamps to 100'
+    $rideSettings.PlayerRidingCap = 5000
+    Check ($rideSettings.PlayerRidingCap -eq 1024 -and (Read-Text $cfg).Contains('player_riding_cap=1024')) 'riding cap 5000 clamps to 1024'
+    $rideSettings.PlayerRidingCap = 330
+    Check ($rideSettings.PlayerRidingCap -eq 330 -and (Read-Text $cfg) -ceq $originalText) 'riding cap 330 restores shipped config bytes'
+
+    $rideSettings.PlayerRidingCap = 500
+    $s.TargetBattleSize = 1800
+    Check ((Read-Text $cfg) -ceq $originalText.Replace('target_battle_size=2000', 'target_battle_size=1800').Replace('player_riding_cap=330', 'player_riding_cap=500')) 'target edit preserves riding cap 500'
+    $s.TargetBattleSize = 2000
+    Check ((Read-Text $cfg) -ceq $originalText.Replace('player_riding_cap=330', 'player_riding_cap=500')) 'target round trip preserves riding cap 500 bytes'
+    Check ($rideSettings.PlayerRidingCap -eq 500 -and (Get-RideField 'RidingCap') -eq 500 -and (Get-Target) -eq 2000) 'riding cap 500 persists across target edits'
+    $rideSettings.PlayerRidingCap = 330
+    Check ((Read-Text $cfg) -ceq $originalText) 'riding cap back to 330 restores shipped bytes'
+
+    $rideSettings.PlayerRidingCapEnabled = $false
+    $rideOffText = $originalText.Replace('player_riding_cap_enabled=true', 'player_riding_cap_enabled=false')
+    Check (-not $rideSettings.PlayerRidingCapEnabled -and (Get-RideField 'RidingCapEnabled') -eq $false) 'riding toggle publishes false to runtime'
+    Check ((Read-Text $cfg) -ceq $rideOffText) 'riding toggle off changes only its value and preserves comments/newlines'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after riding toggle success'
+    Check ((Get-LogText $log).Contains('RIDING_CAP_ENABLED_UI_SET old=true requested=false applied=false persisted=true path=' + $cfg + ' next_battle=true')) 'riding toggle success log records old/new/persisted/path/next_battle'
+    Check (-not ([Activator]::CreateInstance($settingsType)).PlayerRidingCapEnabled) 'new settings instance reads updated runtime riding toggle'
+    $s.TargetBattleSize = 1800
+    Check ((Read-Text $cfg) -ceq $rideOffText.Replace('target_battle_size=2000', 'target_battle_size=1800')) 'target edit preserves riding toggle off'
+    $s.TargetBattleSize = 2000
+    $rideSettings.PlayerRidingCapEnabled = $true
+    Check ($rideSettings.PlayerRidingCapEnabled -and (Get-RideField 'RidingCapEnabled') -eq $true) 'riding toggle publishes true to runtime'
+    Check ((Read-Text $cfg) -ceq $originalText) 'toggling riding cap back to true restores shipped bytes'
+    Check (-not (Get-LogText $log).Contains('RIDING_CAP_UI_SET_FAILED')) 'riding cap success path never logs FAILED'
+}
+
 # --- Failed write keeps old live target and old config ---------------------
 $beforeFailure = Read-Text $cfg
 $lock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
@@ -324,6 +446,26 @@ Check ((Read-Text $cfg) -ceq $beforeSkillFailure) 'config bytes unchanged after 
 Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after failed skill-cap write'
 Check ((Get-LogText $log).Contains('SKILL_CAP_UI_SET_FAILED old=true requested=false applied=true persisted=false error=')) 'skill-cap failure log keeps old state and marks persisted=false'
 
+# --- Failed riding writes keep old live choices and old config -------------
+if ($hasRideUI) {
+    $beforeRideFailure = Read-Text $cfg
+    $lock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $rideFailSettings = [Activator]::CreateInstance($settingsType)
+        $rideFailSettings.PlayerRidingCap = 420
+        Check ($rideFailSettings.PlayerRidingCap -eq 330) 'bound riding cap stays 330 after failed write'
+        Check ((Get-RideField 'RidingCap') -eq 330) 'runtime riding cap stays 330 after failed write'
+        $rideFailSettings.PlayerRidingCapEnabled = $false
+        Check ($rideFailSettings.PlayerRidingCapEnabled -and (Get-RideField 'RidingCapEnabled') -eq $true) 'riding toggle/runtime stay true after failed write'
+    } finally {
+        $lock.Dispose()
+    }
+    Check ((Read-Text $cfg) -ceq $beforeRideFailure) 'config bytes unchanged after failed riding writes'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after failed riding writes'
+    Check ((Get-LogText $log).Contains('RIDING_CAP_UI_SET_FAILED old=330 requested=420 applied=330 persisted=false error=')) 'riding cap failure log keeps old value and marks persisted=false'
+    Check ((Get-LogText $log).Contains('RIDING_CAP_ENABLED_UI_SET_FAILED old=true requested=false applied=true persisted=false error=')) 'riding toggle failure log keeps old value and marks persisted=false'
+}
+
 # --- Missing ModuleRoot is rejected without touching disk -------------------
 $rootField = $rt.GetField('ModuleRoot', $static)
 $logField = $rt.GetField('LogPath', $static)
@@ -335,12 +477,20 @@ try {
     Check ($s.PlayerSkillCapEnabled -and (Get-SkillCapEnabled)) 'unavailable module root leaves skill-cap at true'
     Set-SiegeSetting $s 1700
     Check ((Get-SiegeSetting $s) -eq 1000 -and (Get-SiegeTarget) -eq 1000) 'unavailable module root leaves siege target at 1000'
+    if ($hasRideUI) {
+        $s.PlayerRidingCap = 500
+        Check ($s.PlayerRidingCap -eq 330 -and (Get-RideField 'RidingCap') -eq 330) 'unavailable module root leaves riding cap at 330'
+        $s.PlayerRidingCapEnabled = $false
+        Check ($s.PlayerRidingCapEnabled -and (Get-RideField 'RidingCapEnabled') -eq $true) 'unavailable module root leaves riding toggle at true'
+    }
 } finally {
     $rootField.SetValue($null, $installed)
 }
 Check ((Get-LogText $log).Contains('CONFIG_UI_SET_REJECTED old=2000 requested=1700 reason=module-root-unavailable')) 'unavailable module root is logged as rejected'
 Check ((Get-LogText $log).Contains('SKILL_CAP_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root skill-cap is logged as rejected'
 Check ((Get-LogText $log).Contains('SIEGE_CONFIG_UI_SET_REJECTED old=1000 requested=1700 reason=module-root-unavailable')) 'unavailable module root siege setting is logged as rejected'
+Check ((Get-LogText $log).Contains('RIDING_CAP_UI_SET_REJECTED old=330 requested=500 reason=module-root-unavailable')) 'unavailable module root riding cap is logged as rejected'
+Check ((Get-LogText $log).Contains('RIDING_CAP_ENABLED_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root riding toggle is logged as rejected'
 Check ((Read-Text $cfg) -ceq $beforeFailure) 'rejected write leaves existing config bytes unchanged'
 
 # --- First save with no config.txt creates enabled defaults ----------------
@@ -355,9 +505,10 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.6')) 'created config is enabled with 2500 and v0.2.6 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.7')) 'created config is enabled with 2500 and v0.2.7 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
+    Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
     Check ((Get-LogText $freshLog).Contains('CONFIG_UI_SET old=2000 requested=2500 applied=2500 persisted=true')) 'first-save log uses previous in-memory target'
 
     # Missing target key: keep all bytes and append one CRLF line.
@@ -414,6 +565,54 @@ try {
     Check ((Read-Text $freshCfg) -ceq $skillDupExpected) 'all duplicate/whitespace skill-cap lines are replaced, LF/no-tail bytes preserved'
     Check (@(Get-AtomicSidecars $fresh).Count -eq 0) 'skill-cap writes leave no temp or backup files'
     Check ((Get-LogText $freshLog).Contains('SKILL_CAP_UI_SET old=true requested=false applied=false persisted=true path=' + $freshCfg)) 'fresh skill-cap save logs persisted=true with path'
+
+    if ($hasRideUI) {
+        # Riding cap with existing keys: replace only its own value.
+        [IO.File]::WriteAllText($freshCfg, "enabled=true`r`nplayer_riding_cap=330`r`nplayer_riding_cap_enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+        $s.PlayerRidingCap = 450
+        Check ((Read-Text $freshCfg) -ceq "enabled=true`r`nplayer_riding_cap=450`r`nplayer_riding_cap_enabled=true`r`n") 'riding cap updates only its own key'
+        Check ($s.PlayerRidingCap -eq 450 -and (Get-RideField 'RidingCap') -eq 450) 'riding cap file update publishes 450'
+        Check ((Get-LogText $freshLog).Contains('RIDING_CAP_UI_SET old=330 requested=450 applied=450 persisted=true path=' + $freshCfg + ' next_battle=true')) 'fresh riding cap save logs persisted=true with path and previous value'
+
+        # Missing riding cap key: append only that key and keep other lines.
+        [IO.File]::WriteAllText($freshCfg, "enabled=true`r`nplayer_riding_cap_enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+        $s.PlayerRidingCap = 560
+        Check ((Read-Text $freshCfg) -ceq "enabled=true`r`nplayer_riding_cap_enabled=true`r`nplayer_riding_cap=560`r`n") 'missing riding cap appends one CRLF line and preserves other lines'
+        Check ($s.PlayerRidingCap -eq 560 -and (Get-RideField 'RidingCap') -eq 560) 'missing riding cap save publishes 560'
+        Check ((Get-LogText $freshLog).Contains('RIDING_CAP_UI_SET old=450 requested=560 applied=560 persisted=true path=' + $freshCfg + ' next_battle=true')) 'fresh riding cap save after missing key logs old 450'
+
+        # Toggle off: replace only its own value.
+        [IO.File]::WriteAllText($freshCfg, "enabled=true`r`nplayer_riding_cap=560`r`nplayer_riding_cap_enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+        $s.PlayerRidingCapEnabled = $false
+        Check ((Read-Text $freshCfg) -ceq "enabled=true`r`nplayer_riding_cap=560`r`nplayer_riding_cap_enabled=false`r`n") 'riding toggle off changes only its own value'
+        Check (-not $s.PlayerRidingCapEnabled -and (Get-RideField 'RidingCapEnabled') -eq $false) 'riding toggle off publishes false to runtime'
+        Check ((Get-LogText $freshLog).Contains('RIDING_CAP_ENABLED_UI_SET old=true requested=false applied=false persisted=true path=' + $freshCfg + ' next_battle=true')) 'fresh riding toggle off logs old true and new false'
+
+        # Missing toggle key: append only that key, keep cap and other lines.
+        [IO.File]::WriteAllText($freshCfg, "enabled=true`r`nplayer_riding_cap=560`r`n", [Text.UTF8Encoding]::new($false))
+        $s.PlayerRidingCapEnabled = $true
+        Check ((Read-Text $freshCfg) -ceq "enabled=true`r`nplayer_riding_cap=560`r`nplayer_riding_cap_enabled=true`r`n") 'missing riding toggle appends one CRLF line and preserves other lines'
+        Check ($s.PlayerRidingCapEnabled -and (Get-RideField 'RidingCapEnabled') -eq $true) 'missing riding toggle save publishes true'
+        Check ((Get-LogText $freshLog).Contains('RIDING_CAP_ENABLED_UI_SET old=false requested=true applied=true persisted=true path=' + $freshCfg + ' next_battle=true')) 'fresh riding toggle on logs old false'
+
+        # Duplicate whitespace-padded riding cap keys, LF-only, mixed CRLF, no trailing newline.
+        $rideDupBefore = "enabled=true`n  player_riding_cap = 330   `r`n# middle`nplayer_riding_cap_enabled=true`nplayer_riding_cap=330"
+        $rideDupExpected = "enabled=true`n  player_riding_cap = 620`r`n# middle`nplayer_riding_cap_enabled=true`nplayer_riding_cap=620"
+        [IO.File]::WriteAllText($freshCfg, $rideDupBefore, [Text.UTF8Encoding]::new($false))
+        $s.PlayerRidingCap = 620
+        Check ((Read-Text $freshCfg) -ceq $rideDupExpected) 'all duplicate/whitespace riding cap lines are replaced, LF/no-tail bytes preserved'
+        Check ($s.PlayerRidingCap -eq 620 -and (Get-RideField 'RidingCap') -eq 620) 'duplicate riding cap file update publishes 620'
+        Check (@(Get-AtomicSidecars $fresh).Count -eq 0) 'riding writes leave no temp or backup files'
+
+        # Duplicate whitespace-padded toggle keys, LF-only without trailing newline.
+        $rideToggleDupBefore = "enabled=true`n  player_riding_cap_enabled = false   `n# middle`nplayer_riding_cap_enabled=false"
+        $rideToggleDupExpected = "enabled=true`n  player_riding_cap_enabled = true`n# middle`nplayer_riding_cap_enabled=true"
+        [IO.File]::WriteAllText($freshCfg, $rideToggleDupBefore, [Text.UTF8Encoding]::new($false))
+        $s.PlayerRidingCapEnabled = $true
+        Check ((Read-Text $freshCfg) -ceq $rideToggleDupExpected) 'all duplicate/whitespace riding toggle lines are replaced, LF/no-tail bytes preserved'
+        Check ($s.PlayerRidingCapEnabled -and (Get-RideField 'RidingCapEnabled') -eq $true) 'duplicate riding toggle file update publishes true'
+        Check ((Get-LogText $freshLog).Contains('RIDING_CAP_ENABLED_UI_SET old=false requested=true applied=true persisted=true path=' + $freshCfg + ' next_battle=true')) 'duplicate riding toggle save logs old false'
+    }
 } finally {
     $rootField.SetValue($null, $installed)
     $logField.SetValue($null, $log)
@@ -426,6 +625,20 @@ Check ((Get-SkillCapEnabled)) 'reloaded shipped config returns runtime skill-cap
 $early = [Activator]::CreateInstance($settingsType)
 Check ($early.TargetBattleSize -eq 2000) 'early settings object starts at 2000'
 Check ($early.PlayerSkillCapEnabled) 'early settings object starts with skill-cap true'
+if ($hasRideUI) {
+    Check ($early.PlayerRidingCap -eq 330 -and $early.PlayerRidingCapEnabled) 'early settings object starts with riding cap 330 enabled'
+    $reconcileRide = $settingsType.GetMethod('ReconcileRidingCapFromRuntime', $instance)
+    Check ($null -ne $reconcileRide) 'ReconcileRidingCapFromRuntime exists'
+    if ($null -ne $reconcileRide) {
+        $rrParams = @($reconcileRide.GetParameters())
+        Check ($rrParams.Count -eq 2 -and $rrParams[0].ParameterType -eq [bool] -and $rrParams[1].ParameterType -eq [int]) 'ReconcileRidingCapFromRuntime(bool,int) signature'
+        [void]$reconcileRide.Invoke($early, @($false, 500))
+        Check (-not $early.PlayerRidingCapEnabled -and $early.PlayerRidingCap -eq 500) 'ReconcileRidingCapFromRuntime adopts disabled/500 without writing'
+        Check ((Get-RideField 'RidingCapEnabled') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'ReconcileRidingCapFromRuntime leaves runtime riding state unchanged'
+        [void]$reconcileRide.Invoke($early, @($true, 330))
+        Check ($early.PlayerRidingCapEnabled -and $early.PlayerRidingCap -eq 330) 'ReconcileRidingCapFromRuntime adopts enabled/330 again'
+    }
+}
 $reconcile = $settingsType.GetMethod('ReconcileFromRuntime', $instance)
 $reconcileParams = @($reconcile.GetParameters())
 if ($reconcileParams.Count -eq 2) {
@@ -758,6 +971,164 @@ if ([IO.File]::Exists($harmonyPath)) {
             Set-Field 'Patched' $bsSavedPatched
             Set-Field 'Target' $bsSavedTarget
             if ($null -ne $bsSavedSiege) { Set-Field 'SiegeTarget' $bsSavedSiege }
+        }
+    }
+
+    # --- Riding maneuver cap patch contract (v0.2.7) ----------------------
+    $ridingType = $asm.GetType('FreeBattleSize.RidingCapPatches', $false)
+    Check ($null -ne $ridingType) 'RidingCapPatches type exists in the built assembly'
+    if ($null -ne $ridingType) {
+        $capManeuver = $ridingType.GetMethod('CapManeuver', $static)
+        Check ($null -ne $capManeuver) 'RidingCapPatches.CapManeuver pure helper exists'
+        if ($null -ne $capManeuver) {
+            $rp = @($capManeuver.GetParameters())
+            Check ($rp.Count -eq 7 -and $rp[0].ParameterType -eq [single] -and $rp[1].ParameterType -eq [single] -and $rp[2].ParameterType -eq [int] -and $rp[3].ParameterType -eq [int] -and $rp[4].ParameterType -eq [int] -and $rp[5].ParameterType -eq [single] -and $rp[6].ParameterType -eq [single]) 'CapManeuver(float,float,int,int,int,float,float) signature'
+
+            $noPerk = [single]$capManeuver.Invoke($null, [object[]]@([single]136.08, [single]100.0, 902, 330, 250, [single]0.0, [single]0.0004))
+            Check ([Math]::Abs([double]$noPerk - 113.2) -lt 0.01) 'riding 902 with only the generic 0.0004/level term caps to 113.2 at 330'
+            $saddle = [single]$capManeuver.Invoke($null, [object[]]@([single]402.25248, [single]100.0, 902, 330, 250, [single]0.3, [single]0.0004))
+            Check ([Math]::Abs([double]$saddle - 140.368) -lt 0.01) 'The Way of the Saddle bonus above 250 is replaced with its value at the cap (140.368)'
+            $nimble = [single]$capManeuver.Invoke($null, [object[]]@([single]431.81248, [single]100.0, 902, 330, 250, [single]0.3, [single]0.0004))
+            Check ([Math]::Abs([double]$nimble - 152.768) -lt 0.01) 'Nimble Steed additive factor is preserved when scaling down to the cap (152.768)'
+            $missingHarness = [single]$capManeuver.Invoke($null, [object[]]@([single]372.69248, [single]100.0, 902, 330, 250, [single]0.3, [single]0.0004))
+            Check ([Math]::Abs([double]$missingHarness - 127.968) -lt 0.01) 'negative other factors are preserved when scaling down to the cap (127.968)'
+            $capBelowEpic = [single]$capManeuver.Invoke($null, [object[]]@([single]402.25248, [single]100.0, 902, 240, 250, [single]0.3, [single]0.0004))
+            Check ([Math]::Abs([double]$capBelowEpic - 109.6) -lt 0.01) 'a cap below the epic threshold removes the saddle bonus entirely (109.6)'
+            $belowCap = [single]$capManeuver.Invoke($null, [object[]]@([single]108.0, [single]100.0, 200, 330, 250, [single]0.3, [single]0.0004))
+            Check ([Math]::Abs([double]$belowCap - 108.0) -lt 0.001) 'riding below the cap leaves maneuver unchanged'
+            $atCap = [single]$capManeuver.Invoke($null, [object[]]@([single]136.08, [single]100.0, 330, 330, 250, [single]0.0, [single]0.0004))
+            Check ([Math]::Abs([double]$atCap - 136.08) -lt 0.001) 'riding equal to the cap leaves maneuver unchanged'
+            $zeroCap = [single]$capManeuver.Invoke($null, [object[]]@([single]136.08, [single]100.0, 902, 0, 250, [single]0.0, [single]0.0004))
+            Check ([Math]::Abs([double]$zeroCap - 136.08) -lt 0.001) 'non-positive cap leaves maneuver unchanged'
+            $nanActual = [single]$capManeuver.Invoke($null, [object[]]@([single]::NaN, [single]100.0, 902, 330, 250, [single]0.0, [single]0.0004))
+            Check ([single]::IsNaN($nanActual)) 'NaN actual maneuver is passed through unchanged'
+            $noGround = [single]$capManeuver.Invoke($null, [object[]]@([single]50.0, [single]0.0, 902, 330, 250, [single]0.0, [single]0.0004))
+            Check ([Math]::Abs([double]$noGround - 50.0) -lt 0.001) 'non-positive ground maneuver is passed through unchanged'
+            $zeroActual = [single]$capManeuver.Invoke($null, [object[]]@([single]0.0, [single]100.0, 902, 330, 250, [single]0.0, [single]0.0004))
+            Check ([Math]::Abs([double]$zeroActual) -lt 0.001) 'non-positive actual maneuver is passed through unchanged'
+            $lowerActual = [single]$capManeuver.Invoke($null, [object[]]@([single]50.0, [single]100.0, 902, 330, 250, [single]0.0, [single]0.0004))
+            Check ([Math]::Abs([double]$lowerActual - 50.0) -lt 0.001) 'an actual maneuver already below its ground maneuver is passed through unchanged'
+            $negativeWay = [single]$capManeuver.Invoke($null, [object[]]@([single]136.08, [single]100.0, 902, 330, 250, [single]-0.3, [single]0.0004))
+            Check ([Math]::Abs([double]$negativeWay - 136.08) -lt 0.001) 'a negative saddle bonus is rejected and leaves maneuver unchanged'
+            $zeroFactor = [single]$capManeuver.Invoke($null, [object[]]@([single]136.08, [single]100.0, 902, 330, 250, [single]0.0, [single]0.0))
+            Check ([Math]::Abs([double]$zeroFactor - 136.08) -lt 0.001) 'a non-positive maneuver factor is rejected and leaves maneuver unchanged'
+        }
+
+        $beginCtx = $ridingType.GetMethod('BeginStatsContext', $static)
+        $endCtx = $ridingType.GetMethod('EndStatsContext', $static)
+        $capPrefix = $ridingType.GetMethod('CapMountManeuverPrefix', $static)
+        $tryRide = $ridingType.GetMethod('TryInstall', $static)
+        Check ($null -ne $beginCtx -and $null -ne $endCtx -and $null -ne $capPrefix) 'riding patch entry points BeginStatsContext/EndStatsContext/CapMountManeuverPrefix exist'
+        Check ($null -ne $tryRide) 'RidingCapPatches.TryInstall(Harmony) exists'
+        if ($null -ne $tryRide) {
+            $tryRideParams = @($tryRide.GetParameters())
+            Check ($tryRideParams.Count -eq 1 -and $tryRideParams[0].ParameterType -eq $harmonyType) 'TryInstall takes one Harmony argument'
+        }
+
+        $agentType = $mbAsm.GetType('TaleWorlds.MountAndBlade.Agent', $true)
+        $drivenType = $mbAsm.GetType('TaleWorlds.MountAndBlade.AgentDrivenProperties', $true)
+        $drivenEnumType = $coreAsm.GetType('TaleWorlds.Core.DrivenProperty', $true)
+        Check ($null -ne $agentType -and $null -ne $drivenType -and $null -ne $drivenEnumType) 'Agent/AgentDrivenProperties/DrivenProperty types exist in the game bin'
+        $equipmentType = $coreAsm.GetType('TaleWorlds.Core.Equipment', $true)
+        $buildDataType = $mbAsm.GetType('TaleWorlds.MountAndBlade.AgentBuildData', $true)
+        $initAgent = $null
+        $updateAgent = $null
+        $setStat = $null
+        if ($null -ne $agentType -and $null -ne $drivenType -and $null -ne $equipmentType -and $null -ne $buildDataType) {
+            $initAgent = $agentType.GetMethod('InitializeAgentProperties', [Type[]]@($equipmentType, $buildDataType))
+            $updateAgent = $agentType.GetMethod('UpdateAgentProperties', [Type]::EmptyTypes)
+            $setStat = $drivenType.GetMethod('SetStat', [Type[]]@($drivenEnumType, [single]))
+        }
+        Check ($null -ne $initAgent -and $null -ne $updateAgent -and $null -ne $setStat) 'Agent.InitializeAgentProperties(Equipment,AgentBuildData), Agent.UpdateAgentProperties() and AgentDrivenProperties.SetStat(DrivenProperty,float) exist'
+        $mountManeuver = [Enum]::Parse($drivenEnumType, 'MountManeuver')
+
+        if ($null -ne $tryRide -and $null -ne $agentType -and $null -ne $drivenType -and $null -ne $setStat) {
+            $rideId = 'freebattlesize.offline-riding-contract'
+            $rideHarmony = [Activator]::CreateInstance($harmonyType, [object[]]@($rideId))
+            $rideSavedEnabled = [bool](Get-Field 'Enabled')
+            $rideSavedEnableToggle = [bool](Get-RideField 'RidingCapEnabled')
+            $rideSavedCap = [int](Get-RideField 'RidingCap')
+            $rideSavedPatched = [bool](Get-RideField 'RidingCapPatched')
+            $rideLogMarker = 'RIDING_CAP_APPLIED agent_index=4242 riding_effective=750 cap=330 ground_maneuver=100 uncapped_maneuver='
+            try {
+                $installedRide = [bool]$tryRide.Invoke($null, [object[]]@($rideHarmony))
+                Check $installedRide 'RidingCapPatches.TryInstall(Harmony) returns true on the real game assembly'
+                Check ((Get-RideField 'RidingCapPatched') -eq $true) 'TryInstall sets RuntimeState.RidingCapPatched=true'
+                Check ((Get-LogText $log).Contains('RIDING_CAP_PATCH_OK harmony=' + $rideId)) 'TryInstall logs RIDING_CAP_PATCH_OK with the Harmony instance id'
+
+                $initInfo = $getPatchInfo.Invoke($null, [object[]]@($initAgent))
+                $updateInfo = $getPatchInfo.Invoke($null, [object[]]@($updateAgent))
+                $setInfo = $getPatchInfo.Invoke($null, [object[]]@($setStat))
+                $initOurs = @(); $initPostOurs = @(); $updatePrefixOurs = @(); $updatePostOurs = @(); $setPrefixOurs = @()
+                if ($null -ne $initInfo) {
+                    $initOurs = @($initInfo.Prefixes | Where-Object { $_.owner -ceq $rideId -and $_.PatchMethod -ceq $beginCtx })
+                    $initPostOurs = @($initInfo.Postfixes | Where-Object { $_.owner -ceq $rideId -and $_.PatchMethod -ceq $endCtx })
+                }
+                if ($null -ne $updateInfo) {
+                    $updatePrefixOurs = @($updateInfo.Prefixes | Where-Object { $_.owner -ceq $rideId -and $_.PatchMethod -ceq $beginCtx })
+                    $updatePostOurs = @($updateInfo.Postfixes | Where-Object { $_.owner -ceq $rideId -and $_.PatchMethod -ceq $endCtx })
+                }
+                if ($null -ne $setInfo) { $setPrefixOurs = @($setInfo.Prefixes | Where-Object { $_.owner -ceq $rideId -and $_.PatchMethod -ceq $capPrefix }) }
+                Check ($initOurs.Count -eq 1 -and $initPostOurs.Count -eq 1) 'exactly one owned prefix and postfix are installed on Agent.InitializeAgentProperties'
+                Check ($updatePrefixOurs.Count -eq 1 -and $updatePostOurs.Count -eq 1) 'exactly one owned prefix and postfix are installed on Agent.UpdateAgentProperties'
+                Check ($setPrefixOurs.Count -eq 1) 'exactly one owned prefix is installed on AgentDrivenProperties.SetStat'
+
+                $adp = [Activator]::CreateInstance($drivenType)
+                [void]$setStat.Invoke($adp, [object[]]@($mountManeuver, [single]136.08))
+                $passThrough = [single]$adp.GetStat($mountManeuver)
+                Check ([Math]::Abs([double]$passThrough - 136.08) -lt 0.001) 'SetStat passes the value through when no Agent stats context is active'
+
+                Set-Field 'Enabled' $true
+                Set-RideCompatField 'RidingCapEnabled' $true
+                Set-RideCompatField 'RidingCapPatched' $true
+                Set-RideCompatField 'RidingCap' 330
+
+                $idleAgent = [System.Runtime.Serialization.FormatterServices]::GetUninitializedObject($agentType)
+                $ctxArgs = [object[]]@($idleAgent, $null)
+                [void]$beginCtx.Invoke($null, $ctxArgs)
+                Check ($null -eq $ctxArgs[1]) 'BeginStatsContext returns null previous context for an outer call'
+                $otherAdp = [Activator]::CreateInstance($drivenType)
+                [void]$setStat.Invoke($otherAdp, [object[]]@($mountManeuver, [single]136.08))
+                $otherResult = [single]$otherAdp.GetStat($mountManeuver)
+                Check ([Math]::Abs([double]$otherResult - 136.08) -lt 0.001) 'SetStat on another AgentDrivenProperties instance inside a stats context stays untouched'
+                $nestedArgs = [object[]]@($idleAgent, $null)
+                [void]$beginCtx.Invoke($null, $nestedArgs)
+                Check ([object]::ReferenceEquals($nestedArgs[1], $idleAgent)) 'BeginStatsContext returns the current Agent for a nested call'
+                [void]$endCtx.Invoke($null, [object[]]@($nestedArgs[1]))
+                $restoredOtherAdp = [Activator]::CreateInstance($drivenType)
+                [void]$setStat.Invoke($restoredOtherAdp, [object[]]@($mountManeuver, [single]136.08))
+                Check ([Math]::Abs([double]([single]$restoredOtherAdp.GetStat($mountManeuver)) - 136.08) -lt 0.001) 'EndStatsContext restores the outer context'
+                [void]$endCtx.Invoke($null, [object[]]@($ctxArgs[1]))
+                $afterAdp = [Activator]::CreateInstance($drivenType)
+                [void]$setStat.Invoke($afterAdp, [object[]]@($mountManeuver, [single]136.08))
+                Check ([Math]::Abs([double]([single]$afterAdp.GetStat($mountManeuver)) - 136.08) -lt 0.001) 'SetStat passes through after the stats context has ended'
+
+                # A real main-hero context with no rider/campaign is inert and never throws.
+                $liveAgent = [System.Runtime.Serialization.FormatterServices]::GetUninitializedObject($agentType)
+                $liveAdp = [Activator]::CreateInstance($drivenType)
+                $rideIdleArgs = [object[]]@($liveAgent, $null)
+                [void]$beginCtx.Invoke($null, $rideIdleArgs)
+                try {
+                    [void]$setStat.Invoke($liveAdp, [object[]]@($mountManeuver, [single]136.08))
+                    $idleValue = [single]$liveAdp.GetStat($mountManeuver)
+                    $idleOk = ([Math]::Abs([double]$idleValue - 136.08) -lt 0.001)
+                } catch { $idleOk = $false } finally {
+                    [void]$endCtx.Invoke($null, [object[]]@($rideIdleArgs[1]))
+                }
+                Check $idleOk 'installed cap is inert without a live campaign/rider'
+
+                Check (-not (Get-LogText $log).Contains('RIDING_CAP_ERROR')) 'idle and wrong-context calls never log RIDING_CAP_ERROR'
+            } finally {
+                try { $rideHarmony.UnpatchAll($rideId) } catch { }
+                Set-Field 'Enabled' $rideSavedEnabled
+                Set-RideCompatField 'RidingCapEnabled' $rideSavedEnableToggle
+                Set-RideCompatField 'RidingCap' $rideSavedCap
+                Set-RideCompatField 'RidingCapPatched' $rideSavedPatched
+            }
+            $afterUninstallInfo = $getPatchInfo.Invoke($null, [object[]]@($setStat))
+            $afterUninstallOurs = @()
+            if ($null -ne $afterUninstallInfo) { $afterUninstallOurs = @($afterUninstallInfo.Prefixes | Where-Object { $_.owner -ceq $rideId }) }
+            Check ($afterUninstallOurs.Count -eq 0) 'UnpatchAll removes the riding contract prefixes'
         }
     }
 }
