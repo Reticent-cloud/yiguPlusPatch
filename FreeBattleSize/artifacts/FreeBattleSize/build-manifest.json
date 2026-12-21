@@ -1,0 +1,17 @@
+[
+  {
+    "path": "SubModule.xml",
+    "bytes": 815,
+    "sha256": "321CD4E7460C5C0FA52167DB9B644140432F063B7BED975E2E6F31C1BBE6FB15"
+  },
+  {
+    "path": "config.txt",
+    "bytes": 283,
+    "sha256": "72BF89C74D787DBE9B0DD753C06E41423EF309F92253461764202764FC7B24D6"
+  },
+  {
+    "path": "bin/Win64_Shipping_Client/FreeBattleSize.dll",
+    "bytes": 13312,
+    "sha256": "8C8A51DCE54F09692005176F1C6BA079EBAE25139F8F250A7E1B7A69D9F5F81C"
+  }
+]

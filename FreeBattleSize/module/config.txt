@@ -1,0 +1,6 @@
+# FreeBattleSize 0.1 experimental (managed-layer only).
+# enabled=false turns every patch off.
+enabled=true
+# Total soldiers deployed across both sides in a player field battle.
+# Safe range: 200..1500. The native agent pool observed on 1.4.8.119303 is 2040.
+target_battle_size=1500

@@ -1,0 +1,52 @@
+param(
+    [string]$GameDir = 'D:\software\steam\steamapps\common\Mount & Blade II Bannerlord',
+    [string]$Csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+    [string]$OutputDir = ''
+)
+
+$ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($OutputDir)) {
+    $OutputDir = Join-Path $PSScriptRoot 'artifacts\FreeBattleSize'
+}
+$binOut = Join-Path $OutputDir 'bin\Win64_Shipping_Client'
+New-Item -ItemType Directory -Path $binOut -Force | Out-Null
+
+foreach ($leaf in @('SubModule.xml', 'config.txt')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "module\$leaf") -Destination (Join-Path $OutputDir $leaf) -Force
+}
+$null = [xml](Get-Content -LiteralPath (Join-Path $OutputDir 'SubModule.xml') -Raw -Encoding UTF8)
+
+$gameBin = Join-Path $GameDir 'bin\Win64_Shipping_Client'
+$harmony = Join-Path $GameDir 'Modules\Bannerlord.Harmony\bin\Win64_Shipping_Client\0Harmony.dll'
+$netstandard = Join-Path (Split-Path -Parent $Csc) 'netstandard.dll'
+$outDll = Join-Path $binOut 'FreeBattleSize.dll'
+$cscArgs = @(
+    '/nologo', '/target:library', '/platform:x64', '/optimize+', '/debug-', "/out:$outDll",
+    "/reference:$netstandard"
+)
+foreach ($ref in @(
+    $harmony,
+    (Join-Path $gameBin 'TaleWorlds.MountAndBlade.dll'),
+    (Join-Path $gameBin 'TaleWorlds.Core.dll'),
+    (Join-Path $gameBin 'TaleWorlds.Library.dll'),
+    (Join-Path $gameBin 'TaleWorlds.DotNet.dll'),
+    (Join-Path $gameBin 'TaleWorlds.Engine.dll')
+)) {
+    if (-not (Test-Path -LiteralPath $ref)) { throw "Missing reference: $ref" }
+    $cscArgs += "/reference:$ref"
+}
+$cscArgs += (Join-Path $PSScriptRoot 'src\FreeBattleSizeSubModule.cs')
+& $Csc @cscArgs
+if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
+
+$manifest = @()
+foreach ($rel in @('SubModule.xml', 'config.txt', 'bin\Win64_Shipping_Client\FreeBattleSize.dll')) {
+    $path = Join-Path $OutputDir $rel
+    $manifest += [ordered]@{
+        path = $rel.Replace('\', '/')
+        bytes = (Get-Item -LiteralPath $path).Length
+        sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    }
+}
+$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $OutputDir 'build-manifest.json') -Encoding UTF8
+$manifest | ForEach-Object { "$($_.sha256)  $($_.bytes)  $($_.path)" }
