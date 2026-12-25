@@ -53,9 +53,18 @@
 | `bin/Win64_Shipping_Client/FreeBattleSize.dll` | 95744 | `8FA1E2898C9693A22B5C68D49DCB1AC6CFC74011FA7EB3E00067A7F83C1E8ED6` |
 | `bin/Win64_Shipping_Client/FreeBattleSize.Native.dll`（重编译产物，未部署） | 105255 | `49FEF45CB39294C0533FFE31A9579D3C0E161AEBAD83AED2BCCF92264B169C0F` |
 
-- **部署未完成（启动器占用 DLL）**：`deploy-v0217.ps1` 首次执行时，`TaleWorlds.MountAndBlade.Launcher`（进程 6904，0:50 启动）正占用已安装的 `FreeBattleSize.dll`，DLL 拷贝失败。当时已完成的步骤：整目录备份、config 头注释改 0.2.17、SubModule.xml 替换；随后**从备份回滚** `SubModule.xml` 与 `config.txt` 到 v0.2.16（哈希已核对：SubModule `1BA38463...`、config `CEFC1311...`、DLL `5D1CB4EB...`），已安装模块保持一致的 v0.2.16 状态。中止的备份目录已改名保留为 `backups\FreeBattleSize-before-v0.2.17-riding-notify-fix-20261226-aborted-launcher-lock\`。
-- **待办**：关闭 Bannerlord 启动器后重新执行 `D:\dsh-work\FreeBattleSize-research\deploy-v0217.ps1` 完成部署并核对安装哈希。
-- 部署脚本：`D:\dsh-work\FreeBattleSize-research\deploy-v0217.ps1`（断言 v0.2.16 已安装哈希 → 备份 → config 仅改头注释 → 拷贝 4 文件 → 重写 install-manifest → 逐项回读 + logs 哈希不变）。
+- **部署已完成（2026-12-26，启动器关闭后重跑）**：首次执行 `deploy-v0217.ps1` 时 `TaleWorlds.MountAndBlade.Launcher`（进程 6904）占用已安装的 `FreeBattleSize.dll` 导致 DLL 拷贝失败；当时已回滚 `SubModule.xml` / `config.txt` 到一致的 v0.2.16 状态（中止备份保留为 `backups\FreeBattleSize-before-v0.2.17-riding-notify-fix-20261226-aborted-launcher-lock\`），并给部署脚本的进程检查加上 `TaleWorlds.MountAndBlade.Launcher`。用户关闭启动器后重跑：`BACKUP_OK files=12 bytes=4336362 dir=backups\FreeBattleSize-before-v0.2.17-riding-notify-fix-20261226\yiguPlusPatch` → `DEPLOY_OK`；config 仅改头注释到 0.2.17、逐行核对；4 个文件部署 + install-manifest 重写；logs 5 个文件哈希部署前后一致。输出存 `D:\dsh-work\FreeBattleSize-research\deploy-v0217.log`。
+- 已安装文件实测哈希（与 `install-manifest.json` 一致）：
+
+| 已安装文件 | 字节 | SHA-256 |
+|---|---:|---|
+| `SubModule.xml`（v0.2.17） | 1072 | `CA952BD90EE4E3DDF24E9231C432DE2E396687B22EAC44636525A3FE04D8E564` |
+| `config.txt`（用户值全保留，仅头注释改 0.2.17） | 2390 | `3D69648CFD5E2D141CC67E9FA072457D0CFE4E43EDB0543CC4FAA1D5E76A3C9B` |
+| `bin/Win64_Shipping_Client/FreeBattleSize.dll` | 95744 | `8FA1E2898C9693A22B5C68D49DCB1AC6CFC74011FA7EB3E00067A7F83C1E8ED6` |
+| `bin/Win64_Shipping_Client/FreeBattleSize.Native.dll`（保留原文件） | 105255 | `9BF2C4AD8A08E5FF156C3C3D0455D42E9DBD9BF3E2EA82CE6FB187191EAD98F2` |
+| `build-manifest.json` | 725 | `A1FD2435909026F26F93712149C97E894CF0EC4D58D271EC763246BBE34A86CB` |
+| `README.md` | 65981 | `62A95892C4A8E7F8407F79E370B8B5CE02322C4CFA153733D8958F48D3DFACE6` |
+| `install-manifest.json` | 1117 | `A7DD92C25E6ECAB3BA9668651D6C5B839A8F406C5EB0B6A2CEF5D5011B277A23` |
 
 ## 6. 复测建议与回滚
 
