@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.9-mount-death";
+        internal const string Version = "free-battle-size/0.2.10-riding-cap";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -201,7 +201,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# FreeBattleSize 0.2.9 native-core with in-game MCM options.\r\n"
+            return "# FreeBattleSize 0.2.10 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -829,6 +829,7 @@ namespace FreeBattleSize
             RuntimeState.AgentSlotBudgetPatched = false;
             MountDeathPatches.Reset();
             AgentSlotBudgetPatches.Reset();
+            RidingCapPatches.Reset();
             base.OnSubModuleUnloaded();
         }
 
@@ -901,6 +902,7 @@ namespace FreeBattleSize
         {
             MountDeathPatches.Reset();
             AgentSlotBudgetPatches.Reset();
+            RidingCapPatches.Reset();
             RuntimeState.Log("MISSION_INIT target=" + RuntimeState.Target + " siege_target=" + RuntimeState.SiegeTarget
                 + " patched=" + RuntimeState.Patched
                 + " native_installed=" + RuntimeState.NativeInstalled
@@ -949,6 +951,10 @@ namespace FreeBattleSize
             // early-return below. They are queued by Mission.OnAgentRemoved and
             // killed outside that removal callback.
             MountDeathPatches.FlushPending();
+            // Safety net for the riding cap: recompute the main agent's mount
+            // once per mount/rider/cap so the cap lands even if the mount was
+            // built before the player was identifiable as MainAgent.
+            RidingCapPatches.ReconcileMainAgentMount();
             _ticks++;
             _elapsed += dt;
             DateTime now = DateTime.UtcNow;
@@ -1007,6 +1013,7 @@ namespace FreeBattleSize
                 + " " + state + " patch_kept_for_next_battle=true");
             MountDeathPatches.Reset();
             AgentSlotBudgetPatches.Reset();
+            RidingCapPatches.Reset();
         }
 
         private bool TrySnapshot(out string snapshot, out string error)

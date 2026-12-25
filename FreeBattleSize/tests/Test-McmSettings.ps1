@@ -7,7 +7,7 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.9 MCM settings page (field battle size plus a
+# Offline contract tests for the v0.2.10 MCM settings page (field battle size plus a
 # separate siege/defence/sally-out battle size), its config.txt persistence, the
 # player skill-cap patch contract, the player riding-maneuver cap patch contract
 # and the rider-removed mount-death patch contract.
@@ -133,7 +133,7 @@ Check ($references -contains 'TaleWorlds.CampaignSystem' -and $references -conta
 Check ($references -contains 'TaleWorlds.CampaignSystem.ViewModelCollection' -and $references -contains 'TaleWorlds.Core.ViewModelCollection') 'assembly references the view-model collections for the skill sheet and tooltip hooks'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.9-mount-death') 'runtime version is v0.2.9-mount-death'
+Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.10-riding-cap') 'runtime version is v0.2.10-riding-cap'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -239,7 +239,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# FreeBattleSize 0.2.9')) 'shipped config.txt header names 0.2.9'
+Check ($originalText.Contains('# FreeBattleSize 0.2.10')) 'shipped config.txt header names 0.2.10'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -506,7 +506,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.9')) 'created config is enabled with 2500 and v0.2.9 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.10')) 'created config is enabled with 2500 and v0.2.10 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1015,6 +1015,50 @@ if ([IO.File]::Exists($harmonyPath)) {
             Check ([Math]::Abs([double]$zeroFactor - 136.08) -lt 0.001) 'a non-positive maneuver factor is rejected and leaves maneuver unchanged'
         }
 
+        $eligibleRider = $ridingType.GetMethod('IsEligiblePlayerRider', $static)
+        Check ($null -ne $eligibleRider) 'RidingCapPatches.IsEligiblePlayerRider pure helper exists'
+        if ($null -ne $eligibleRider) {
+            $erParams = @($eligibleRider.GetParameters())
+            Check ($erParams.Count -eq 3 -and $erParams[0].ParameterType -eq [bool] -and $erParams[1].ParameterType -eq [bool] -and $erParams[2].ParameterType -eq [bool]) 'IsEligiblePlayerRider(bool,bool,bool) signature'
+            $erNone = [bool]$eligibleRider.Invoke($null, [object[]]@($false, $false, $false))
+            Check (-not $erNone) 'a non-main AI rider that is not the player character is ineligible'
+            $erMain = [bool]$eligibleRider.Invoke($null, [object[]]@($true, $false, $false))
+            Check $erMain 'the main agent is eligible even before controller or character checks'
+            $erController = [bool]$eligibleRider.Invoke($null, [object[]]@($false, $true, $false))
+            Check $erController 'a player-controlled rider is eligible before MainAgent is assigned'
+            $erCharacter = [bool]$eligibleRider.Invoke($null, [object[]]@($false, $false, $true))
+            Check $erCharacter 'the player character riding a spawned mount is eligible before the rider Build assigns MainAgent'
+        }
+
+        $reconcileRide = $ridingType.GetMethod('ReconcileMainAgentMount', $static)
+        $resetRide = $ridingType.GetMethod('Reset', $static)
+        Check ($null -ne $reconcileRide) 'RidingCapPatches.ReconcileMainAgentMount exists for the post-spawn safety net'
+        Check ($null -ne $resetRide) 'RidingCapPatches.Reset exists for mission lifecycle cleanup'
+        if ($null -ne $resetRide) {
+            try { [void]$resetRide.Invoke($null, @()); $resetRideOk = $true } catch { $resetRideOk = $false }
+            Check $resetRideOk 'RidingCapPatches.Reset is a safe no-op outside a mission'
+        }
+        if ($null -ne $reconcileRide) {
+            $rcSavedEnabled = [bool](Get-Field 'Enabled')
+            $rcSavedToggle = [bool](Get-RideField 'RidingCapEnabled')
+            $rcSavedPatched = [bool](Get-RideField 'RidingCapPatched')
+            try {
+                Set-Field 'Enabled' $true
+                Set-RideCompatField 'RidingCapEnabled' $true
+                Set-RideCompatField 'RidingCapPatched' $true
+                $rcBefore = Get-LogText $log
+                try { [void]$reconcileRide.Invoke($null, @()); $reconcileIdleOk = $true } catch { $reconcileIdleOk = $false }
+                $rcAfter = Get-LogText $log
+                Check $reconcileIdleOk 'ReconcileMainAgentMount is a safe no-op without a live mission'
+                Check (-not $rcAfter.Contains('RIDING_CAP_RECONCILE_ERROR')) 'ReconcileMainAgentMount without a mission never logs RIDING_CAP_RECONCILE_ERROR'
+                Check (-not $rcAfter.Substring($rcBefore.Length).Contains('RIDING_CAP_RECONCILE ')) 'ReconcileMainAgentMount without a mission does not log a reconcile line'
+            } finally {
+                Set-Field 'Enabled' $rcSavedEnabled
+                Set-RideCompatField 'RidingCapEnabled' $rcSavedToggle
+                Set-RideCompatField 'RidingCapPatched' $rcSavedPatched
+            }
+        }
+
         $beginCtx = $ridingType.GetMethod('BeginStatsContext', $static)
         $endCtx = $ridingType.GetMethod('EndStatsContext', $static)
         $capPrefix = $ridingType.GetMethod('CapMountManeuverPrefix', $static)
@@ -1134,7 +1178,7 @@ if ([IO.File]::Exists($harmonyPath)) {
     }
 }
 
-# --- Mount death on rider removal contract (v0.2.9) ------------------------
+# --- Mount death on rider removal contract (v0.2.10) ------------------------
 $killMountField = $rt.GetField('KillMountOnRiderDeath', $static)
 $mountDeathPatchedField = $rt.GetField('MountDeathPatched', $static)
 Check ($null -ne $killMountField) 'RuntimeState.KillMountOnRiderDeath exists'
@@ -1164,7 +1208,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# FreeBattleSize 0.2.9')) 'shipped config.txt header names 0.2.9'
+Check ($originalText.Contains('# FreeBattleSize 0.2.10')) 'shipped config.txt header names 0.2.10'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1183,7 +1227,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# FreeBattleSize 0.2.9') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.9 header'
+Check ($mountDefaultText.StartsWith('# FreeBattleSize 0.2.10') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.10 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1253,10 +1297,10 @@ try {
     if ($hasKillUI) {
         $kFresh = [Activator]::CreateInstance($settingsType)
         $kFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.9'
+        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.10'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# FreeBattleSize 0.2.9') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.9 header'
+            Check ($freshMountText.StartsWith('# FreeBattleSize 0.2.10') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.10 header'
         }
     }
 } finally {
@@ -1388,7 +1432,7 @@ if ($null -ne $mountDeathType) {
     }
 }
 
-# --- Agent slot budget contract (v0.2.9) -------------------------------------
+# --- Agent slot budget contract (v0.2.10) -------------------------------------
 $budgetMinField = $rt.GetField('AgentSlotBudgetMin', $static)
 $budgetMaxField = $rt.GetField('AgentSlotBudgetMax', $static)
 $maxAgentsField = $rt.GetField('MaxAgentSlots', $static)
@@ -1444,11 +1488,11 @@ if ($null -ne $budgetMaxProp) {
 }
 
 if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
-    Check ($originalText.Contains('# FreeBattleSize 0.2.9')) 'shipped config.txt header names 0.2.9'
+    Check ($originalText.Contains('# FreeBattleSize 0.2.10')) 'shipped config.txt header names 0.2.10'
     Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
     Invoke-LoadConfig
     Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
-    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.9 config preserves earlier defaults'
+    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.10 config preserves earlier defaults'
 
     [IO.File]::WriteAllText($cfg, $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=9999'), [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
@@ -1472,7 +1516,7 @@ if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($budgetDefaultText.StartsWith('# FreeBattleSize 0.2.9') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.9 header'
+    Check ($budgetDefaultText.StartsWith('# FreeBattleSize 0.2.10') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.10 header'
 }
 
 $setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
@@ -1554,7 +1598,7 @@ if ($budgetUiReady) {
     Check ((Get-LogText $log).Contains('AGENT_SLOT_BUDGET_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root agent-slot toggle is logged as rejected'
     Check ((Get-LogText $log).Contains('MAX_AGENT_SLOTS_UI_SET_REJECTED old=4800 requested=5000 reason=module-root-unavailable')) 'unavailable module root max agent slots is logged as rejected'
 
-    # First save without config.txt ships the v0.2.9 defaults.
+    # First save without config.txt ships the v0.2.10 defaults.
     $freshBudget = Join-Path $testRoot 'fresh-agent-slot-budget'
     [void][IO.Directory]::CreateDirectory($freshBudget)
     $freshBudgetCfg = Join-Path $freshBudget 'config.txt'
@@ -1563,10 +1607,10 @@ if ($budgetUiReady) {
     try {
         $bFresh = [Activator]::CreateInstance($settingsType)
         $bFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.9'
+        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.10'
         if ([IO.File]::Exists($freshBudgetCfg)) {
             $bFreshText = Read-Text $freshBudgetCfg
-            Check ($bFreshText.StartsWith('# FreeBattleSize 0.2.9') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.9 header'
+            Check ($bFreshText.StartsWith('# FreeBattleSize 0.2.10') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.10 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)

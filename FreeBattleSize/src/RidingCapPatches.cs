@@ -10,7 +10,7 @@ using TaleWorlds.MountAndBlade;
 namespace FreeBattleSize
 {
     /// <summary>
-    /// Optional, player-only riding maneuver cap (v0.2.7).
+    /// Optional, player-only riding maneuver cap (v0.2.7, spawn-timing fix v0.2.10).
     ///
     /// At very high Riding (possible after the v0.2.5 skill-cap lift) the vanilla
     /// mount maneuver formula grows without bound: the generic HorseManeuver effect
@@ -25,12 +25,47 @@ namespace FreeBattleSize
     /// classes stay untouched. Yigu's protected AgentDrivenProperties update methods
     /// are not hooked: the prefix is on the public SetStat setter and the context is
     /// opened around the public Agent stats update entry points.
+    ///
+    /// v0.2.10 fix: the original v0.2.7 check required rider.IsMainAgent, but the
+    /// game computes a spawned mount's properties before the rider's Build() sets
+    /// MainAgent (see Mission.SpawnAgent: mount BuildAgent runs before rider
+    /// BuildAgent). The cap therefore never fired for the player's spawned horse.
+    /// Player eligibility now also accepts the player character and the Player
+    /// controller, so the cap applies during the initial mount stats update.
     /// </summary>
     internal static class RidingCapPatches
     {
         [ThreadStatic]
         private static Agent _statsAgent;
+        [ThreadStatic]
+        private static bool _forcePlayerContext;
         private static string _lastAppliedKey;
+        private static int _lastReconciledMountIndex = -1;
+        private static int _lastReconciledRiderIndex = -1;
+        private static int _lastReconciledCap = -1;
+
+        // Player eligibility is checked without depending on the timing of
+        // Mission.MainAgent assignment. When a mounted player spawns, the game builds
+        // the mount's properties before the rider's Build() promotes the rider to
+        // MainAgent; at that moment rider.IsMainAgent is still false even though the
+        // rider's Character is already CharacterObject.PlayerCharacter. Checking the
+        // player character (and controller) as fallbacks fixes the v0.2.7 bug where
+        // the cap never applied to the player's own spawned mount.
+        internal static bool IsEligiblePlayerRider(bool isMainAgent, bool isPlayerControlled,
+            bool isPlayerCharacter)
+        {
+            return isMainAgent || isPlayerControlled || isPlayerCharacter;
+        }
+
+        private static bool IsEligiblePlayerRiderAgent(Agent rider)
+        {
+            if (rider == null) return false;
+            bool isMainAgent = rider.IsMainAgent;
+            bool isPlayerControlled = rider.Controller == AgentControllerType.Player;
+            CharacterObject character = rider.Character as CharacterObject;
+            bool isPlayerCharacter = character != null && character.IsPlayerCharacter;
+            return IsEligiblePlayerRider(isMainAgent, isPlayerControlled, isPlayerCharacter);
+        }
 
         // Pure arithmetic helper used by the hook and by the offline contract tests.
         // Returns the original value whenever a safe reduction cannot be proven.
@@ -94,6 +129,63 @@ namespace FreeBattleSize
             _statsAgent = __state;
         }
 
+        internal static void Reset()
+        {
+            _lastReconciledMountIndex = -1;
+            _lastReconciledRiderIndex = -1;
+            _lastReconciledCap = -1;
+        }
+
+        // Safety net for the spawn-ordering fix: once the main agent is known and
+        // mounted, recompute that mount's properties once for each mount/rider/cap
+        // combination. This covers paths that bypass the regular stats context
+        // (for example mounting a different horse during a battle) and guarantees
+        // the player's mount receives the capped maneuver value even if the early
+        // spawn-time identity check could not recognize the rider.
+        internal static void ReconcileMainAgentMount()
+        {
+            try
+            {
+                if (!RuntimeState.Enabled || !RuntimeState.RidingCapEnabled
+                    || !RuntimeState.RidingCapPatched) return;
+                Mission mission = Mission.Current;
+                if (mission == null) return;
+                Agent main = mission.MainAgent;
+                if (main == null) return;
+                Agent mount = main.MountAgent;
+                if (mount == null)
+                {
+                    Reset();
+                    return;
+                }
+                int cap = RuntimeState.RidingCap;
+                if (mount.Index == _lastReconciledMountIndex
+                    && main.Index == _lastReconciledRiderIndex
+                    && cap == _lastReconciledCap) return;
+                _lastReconciledMountIndex = mount.Index;
+                _lastReconciledRiderIndex = main.Index;
+                _lastReconciledCap = cap;
+                bool previous = _forcePlayerContext;
+                _forcePlayerContext = true;
+                try
+                {
+                    mount.UpdateAgentProperties();
+                    RuntimeState.Log("RIDING_CAP_RECONCILE mount_index="
+                        + mount.Index.ToString(CultureInfo.InvariantCulture)
+                        + " rider_index=" + main.Index.ToString(CultureInfo.InvariantCulture)
+                        + " cap=" + cap.ToString(CultureInfo.InvariantCulture));
+                }
+                finally
+                {
+                    _forcePlayerContext = previous;
+                }
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RIDING_CAP_RECONCILE_ERROR", ex);
+            }
+        }
+
         // Prefix on AgentDrivenProperties.SetStat(DrivenProperty, float). It only
         // changes MountManeuver while the stats update of the player's own mount is
         // on the stack, and only when every required game value is available.
@@ -109,7 +201,8 @@ namespace FreeBattleSize
                 Agent mountAgent = _statsAgent;
                 if (mountAgent == null || !ReferenceEquals(mountAgent.AgentDrivenProperties, __instance)) return;
                 Agent rider = mountAgent.RiderAgent;
-                if (rider == null || !rider.IsMainAgent) return;
+                if (rider == null) return;
+                if (!_forcePlayerContext && !IsEligiblePlayerRiderAgent(rider)) return;
 
                 Campaign campaign = Campaign.Current;
                 if (campaign == null || campaign.Models == null) return;
