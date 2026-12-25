@@ -1,4 +1,4 @@
-# yiguPlusPatch 0.2.15 native-core with in-game MCM options.
+# yiguPlusPatch 0.2.16 native-core with in-game MCM options.
 # enabled=false skips the native instruction patch and the managed override.
 enabled=true
 # Requested soldiers for the player's side in a field battle.
@@ -30,3 +30,6 @@ encyclopedia_remote_talk_enabled=true
 # recallable family member and companion to the main party in one confirmation (the vanilla
 # per-hero recall rules apply per hero). Hidden when disabled; no restart needed.
 clan_recall_all_enabled=true
+# Keep your clan's parties (family members and companion-led parties) out of armies led by
+# other clans. Your own party and your own clan's armies are unaffected. No restart needed.
+clan_army_join_block_enabled=true

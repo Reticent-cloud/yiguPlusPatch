@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "yigupluspatch/0.2.15-clan-recall-all";
+        internal const string Version = "yigupluspatch/0.2.16-clan-army-block";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -61,6 +61,9 @@ namespace FreeBattleSize
         // 一键召回: a recall-all button on the clan members page that recalls every
         // currently recallable family member and companion to the main party.
         internal static bool ClanRecallAllEnabled = true;
+        // 禁止家族部队加入其他领主的军团: block AI army calls for player-clan parties.
+        internal static bool ClanArmyJoinBlockEnabled = true;
+        internal static bool ClanArmyJoinBlockPatched;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -86,13 +89,15 @@ namespace FreeBattleSize
             AgentSlotBudgetPatched = false;
             EncyclopediaRemoteTalkEnabled = true;
             ClanRecallAllEnabled = true;
+            ClanArmyJoinBlockEnabled = true;
+            ClanArmyJoinBlockPatched = false;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True agent_slot_budget_enabled=True max_agent_slots=4800 encyclopedia_remote_talk_enabled=True clan_recall_all_enabled=True");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True agent_slot_budget_enabled=True max_agent_slots=4800 encyclopedia_remote_talk_enabled=True clan_recall_all_enabled=True clan_army_join_block_enabled=True");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -190,6 +195,11 @@ namespace FreeBattleSize
                     bool parsedRecallAll;
                     if (bool.TryParse(value, out parsedRecallAll)) ClanRecallAllEnabled = parsedRecallAll;
                 }
+                else if (key == "clan_army_join_block_enabled")
+                {
+                    bool parsedArmyBlock;
+                    if (bool.TryParse(value, out parsedArmyBlock)) ClanArmyJoinBlockEnabled = parsedArmyBlock;
+                }
             }
         }
 
@@ -219,7 +229,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.2.15 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.2.16 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -250,7 +260,10 @@ namespace FreeBattleSize
                 + "# Recall-all: show a recall button on the clan members page that recalls every currently\r\n"
                 + "# recallable family member and companion to the main party in one confirmation (the vanilla\r\n"
                 + "# per-hero recall rules apply per hero). Hidden when disabled; no restart needed.\r\n"
-                + "clan_recall_all_enabled=true\r\n";
+                + "clan_recall_all_enabled=true\r\n"
+                + "# Keep your clan's parties (family members and companion-led parties) out of armies led by\r\n"
+                + "# other clans. Your own party and your own clan's armies are unaffected. No restart needed.\r\n"
+                + "clan_army_join_block_enabled=true\r\n";
         }
 
         // Keep the player's existing comments/formatting and replace only the requested
@@ -668,6 +681,43 @@ namespace FreeBattleSize
                 }
             }
         }
+
+        // Called by the MCM clan-army-block toggle setter. Same persist-then-publish
+        // contract as the other toggles; takes effect immediately (the prefix reads
+        // the runtime flag on every Army assignment).
+        internal static bool TryApplyUiClanArmyJoinBlockEnabled(bool requested, out bool applied)
+        {
+            lock (ConfigLock)
+            {
+                bool oldValue = ClanArmyJoinBlockEnabled;
+                string requestedText = requested ? "true" : "false";
+                string oldText = oldValue ? "true" : "false";
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldValue;
+                    Log("CLAN_ARMY_BLOCK_UI_SET_REJECTED old=" + oldText + " requested=" + requestedText
+                        + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "clan_army_join_block_enabled", requestedText);
+                    ClanArmyJoinBlockEnabled = requested;
+                    applied = requested;
+                    Log("CLAN_ARMY_BLOCK_UI_SET old=" + oldText + " requested=" + requestedText
+                        + " applied=" + requestedText + " persisted=true path=" + path + " next_use=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldValue;
+                    Log("CLAN_ARMY_BLOCK_UI_SET_FAILED old=" + oldText + " requested=" + requestedText
+                        + " applied=" + oldText + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -852,6 +902,7 @@ namespace FreeBattleSize
                     + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                     + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                     + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
+                    + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled
                     + " mode=native-core-pending");
                 try
                 {
@@ -895,6 +946,9 @@ namespace FreeBattleSize
                 // Optional and independently fail-soft: if the spawn callback cannot
                 // be patched, the game keeps its vanilla initial spawn and reinforcement counts.
                 AgentSlotBudgetPatches.TryInstall(_harmony);
+                // Optional and independently fail-soft: if the Army setter cannot be
+                // patched, family parties keep vanilla army-joining behaviour.
+                ClanArmyJoinBlock.TryInstall(_harmony);
                 // Optional and independently fail-soft: a failed UIExtenderEx setup
                 // only hides the remote-talk button; the config flag keeps working.
                 RemoteTalkUi.TryRegister();
@@ -907,6 +961,7 @@ namespace FreeBattleSize
                 RuntimeState.RidingCapPatched = false;
                 RuntimeState.MountDeathPatched = false;
                 RuntimeState.AgentSlotBudgetPatched = false;
+                RuntimeState.ClanArmyJoinBlockPatched = false;
                 RuntimeState.LogException("PATCH_FAILED_DISABLED", ex);
             }
         }
@@ -937,7 +992,9 @@ namespace FreeBattleSize
                 + " riding_cap_patched=" + RuntimeState.RidingCapPatched
                 + " mount_death_patched=" + RuntimeState.MountDeathPatched
                 + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched
-                + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled);
+                + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
+                + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
+                + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled);
             try
             {
                 if (_harmony != null) _harmony.UnpatchAll(RuntimeState.HarmonyId);
@@ -953,6 +1010,7 @@ namespace FreeBattleSize
             RuntimeState.RidingCapPatched = false;
             RuntimeState.MountDeathPatched = false;
             RuntimeState.AgentSlotBudgetPatched = false;
+            RuntimeState.ClanArmyJoinBlockPatched = false;
             MountDeathPatches.Reset();
             AgentSlotBudgetPatches.Reset();
             RidingCapPatches.Reset();
@@ -988,7 +1046,8 @@ namespace FreeBattleSize
                 + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                 + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched
                 + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
-                + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled);
+                + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
+                + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled);
         }
 
         public override void OnMissionBehaviorInitialize(Mission mission)

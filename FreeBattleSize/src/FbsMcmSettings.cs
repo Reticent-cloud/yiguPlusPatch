@@ -22,6 +22,7 @@ namespace FreeBattleSize
         private int _maxAgentSlots = RuntimeState.MaxAgentSlots;
         private bool _encyclopediaRemoteTalkEnabled = RuntimeState.EncyclopediaRemoteTalkEnabled;
         private bool _clanRecallAllEnabled = RuntimeState.ClanRecallAllEnabled;
+        private bool _clanArmyJoinBlockEnabled = RuntimeState.ClanArmyJoinBlockEnabled;
 
         public override string Id { get { return "yiguPlusPatch"; } }
         public override string DisplayName { get { return "yiguPlusPatch 衣谷增强补丁"; } }
@@ -222,6 +223,25 @@ namespace FreeBattleSize
             }
         }
 
+        [SettingPropertyBool("禁止家族部队加入其他领主的军团", Order = 1, RequireRestart = false,
+            HintText = "开启后，你的家族部队（家族成员与同伴带领的部队）不会被阵营其他领主建立的军团自动征召加入；你自己的主力部队，以及你自己家族建立的军团不受影响。立即生效，无需重启游戏。修改会写回本模组的 config.txt。")]
+        [SettingPropertyGroup("家族管理", GroupOrder = 6)]
+        public bool ClanArmyJoinBlockEnabled
+        {
+            get { return _clanArmyJoinBlockEnabled; }
+            set
+            {
+                bool oldValue = _clanArmyJoinBlockEnabled;
+                bool applied;
+                RuntimeState.TryApplyUiClanArmyJoinBlockEnabled(value, out applied);
+                _clanArmyJoinBlockEnabled = applied;
+                if (_clanArmyJoinBlockEnabled != oldValue || _clanArmyJoinBlockEnabled != value)
+                {
+                    OnPropertyChanged("ClanArmyJoinBlockEnabled");
+                }
+            }
+        }
+
         internal void ReconcileFromRuntime(int target, int siegeTarget)
         {
             if (_targetBattleSize != target)
@@ -299,6 +319,15 @@ namespace FreeBattleSize
                 OnPropertyChanged("ClanRecallAllEnabled");
             }
         }
+
+        internal void ReconcileClanArmyJoinBlockFromRuntime(bool enabled)
+        {
+            if (_clanArmyJoinBlockEnabled != enabled)
+            {
+                _clanArmyJoinBlockEnabled = enabled;
+                OnPropertyChanged("ClanArmyJoinBlockEnabled");
+            }
+        }
     }
 
     internal static class McmOptionHost
@@ -327,6 +356,7 @@ namespace FreeBattleSize
                     + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                     + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                     + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
+                    + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
@@ -337,6 +367,7 @@ namespace FreeBattleSize
             settings.ReconcileAgentSlotBudgetFromRuntime(RuntimeState.AgentSlotBudgetEnabled, RuntimeState.MaxAgentSlots);
             settings.ReconcileEncyclopediaRemoteTalkFromRuntime(RuntimeState.EncyclopediaRemoteTalkEnabled);
             settings.ReconcileClanRecallAllFromRuntime(RuntimeState.ClanRecallAllEnabled);
+            settings.ReconcileClanArmyJoinBlockFromRuntime(RuntimeState.ClanArmyJoinBlockEnabled);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
                 + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap=" + RuntimeState.SkillCapEnabled
@@ -347,6 +378,7 @@ namespace FreeBattleSize
                 + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                 + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                 + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
+                + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled
                 + " format=" + settings.FormatType);
         }
     }

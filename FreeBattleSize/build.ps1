@@ -76,6 +76,7 @@ $cscArgs += (Join-Path $PSScriptRoot 'src\MountDeathPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\AgentSlotBudgetPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\RemoteTalk.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\ClanRecall.cs')
+$cscArgs += (Join-Path $PSScriptRoot 'src\ClanArmyJoinBlock.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 
