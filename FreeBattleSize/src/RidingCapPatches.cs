@@ -41,6 +41,7 @@ namespace FreeBattleSize
         private static bool _forcePlayerContext;
         private static string _lastAppliedKey;
         private static string _lastSkipKey;
+        private static string _lastSkillClampKey;
         private static int _writesSeen;
         private static int _lastReconciledMountIndex = -1;
         private static int _lastReconciledRiderIndex = -1;
@@ -187,6 +188,58 @@ namespace FreeBattleSize
             {
                 RuntimeState.LogException("RIDING_CAP_RECONCILE_ERROR", ex);
             }
+        }
+
+        // v0.2.14 primary mechanism: the player's Riding skill is hard-capped at
+        // RuntimeState.RidingCap (default 330) at the single managed chokepoint
+        // every formula and the character sheet read the skill through
+        // (Hero.GetSkillValue). The v0.2.7 maneuver-stat interception never saw a
+        // MountManeuver write in the field (v0.2.13 diagnostics: writes_seen=0), so
+        // instead of intercepting one stat the Riding-dependent part of *all*
+        // effects (turning, speed, penalties) is now computed from the capped
+        // value by the vanilla formulas themselves. Player main hero only;
+        // companions and AI keep vanilla values. Nothing is written to the save.
+        internal static int ClampRiding(int rawValue, int cap)
+        {
+            if (cap <= 0) return rawValue;
+            return rawValue > cap ? cap : rawValue;
+        }
+
+        // Postfix for Hero.GetSkillValue(SkillObject). Receives the raw value in
+        // __result and clamps Riding for the main hero. Runs on a very hot path:
+        // only reference/skill comparisons plus a deduplicated log line.
+        internal static void HeroGetSkillValuePostfix(Hero __instance, SkillObject skill, ref int __result)
+        {
+            try
+            {
+                if (!RuntimeState.Enabled || !RuntimeState.RidingCapEnabled) return;
+                if (__instance == null || skill == null) return;
+                if (!ReferenceEquals(__instance, Hero.MainHero)) return;
+                if (!ReferenceEquals(skill, DefaultSkills.Riding)) return;
+                int cap = RuntimeState.RidingCap;
+                int raw = __result;
+                int clamped = ClampRiding(raw, cap);
+                if (clamped == raw) return;
+                __result = clamped;
+                string key = raw.ToString(CultureInfo.InvariantCulture) + "|" + cap.ToString(CultureInfo.InvariantCulture);
+                if (string.Equals(key, _lastSkillClampKey, StringComparison.Ordinal)) return;
+                _lastSkillClampKey = key;
+                RuntimeState.Log("RIDING_SKILL_CLAMP raw=" + raw.ToString(CultureInfo.InvariantCulture)
+                    + " capped=" + clamped.ToString(CultureInfo.InvariantCulture)
+                    + " cap=" + cap.ToString(CultureInfo.InvariantCulture));
+            }
+            catch (Exception ex)
+            {
+                // Diagnostics must never take the game down.
+                RuntimeState.LogException("RIDING_SKILL_CLAMP_ERROR", ex);
+            }
+        }
+
+        // True when Riding experience must stop: the (already clamped) skill value
+        // reached the cap. Used by SkillCapPatches.GetFocusFactorPostfix.
+        internal static bool RidingXpStopped(int clampedSkillValue, int cap)
+        {
+            return cap > 0 && clampedSkillValue >= cap;
         }
 
         // Prefix on AgentDrivenProperties.SetStat(DrivenProperty, float). It only
@@ -340,10 +393,12 @@ namespace FreeBattleSize
                 MethodInfo update = AccessTools.Method(typeof(Agent), "UpdateAgentProperties", Type.EmptyTypes);
                 MethodInfo setStat = AccessTools.Method(typeof(AgentDrivenProperties), "SetStat",
                     new Type[] { typeof(DrivenProperty), typeof(float) });
-                if (initialize == null || update == null || setStat == null)
+                MethodInfo getSkillValue = AccessTools.Method(typeof(Hero), "GetSkillValue",
+                    new Type[] { typeof(SkillObject) });
+                if (initialize == null || update == null || setStat == null || getSkillValue == null)
                 {
                     RuntimeState.RidingCapPatched = false;
-                    RuntimeState.Log("RIDING_CAP_PATCH_FAILED reason=method-not-found targets=Agent.InitializeAgentProperties,Agent.UpdateAgentProperties,AgentDrivenProperties.SetStat");
+                    RuntimeState.Log("RIDING_CAP_PATCH_FAILED reason=method-not-found targets=Agent.InitializeAgentProperties,Agent.UpdateAgentProperties,AgentDrivenProperties.SetStat,Hero.GetSkillValue");
                     return false;
                 }
                 MethodInfo begin = typeof(RidingCapPatches).GetMethod("BeginStatsContext",
@@ -352,7 +407,9 @@ namespace FreeBattleSize
                     BindingFlags.Static | BindingFlags.NonPublic);
                 MethodInfo capPrefix = typeof(RidingCapPatches).GetMethod("CapMountManeuverPrefix",
                     BindingFlags.Static | BindingFlags.NonPublic);
-                if (begin == null || end == null || capPrefix == null)
+                MethodInfo skillClamp = typeof(RidingCapPatches).GetMethod("HeroGetSkillValuePostfix",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                if (begin == null || end == null || capPrefix == null || skillClamp == null)
                 {
                     RuntimeState.RidingCapPatched = false;
                     RuntimeState.Log("RIDING_CAP_PATCH_FAILED reason=patch-method-not-found");
@@ -361,9 +418,11 @@ namespace FreeBattleSize
                 harmony.Patch(initialize, prefix: new HarmonyMethod(begin), postfix: new HarmonyMethod(end));
                 harmony.Patch(update, prefix: new HarmonyMethod(begin), postfix: new HarmonyMethod(end));
                 harmony.Patch(setStat, prefix: new HarmonyMethod(capPrefix));
+                harmony.Patch(getSkillValue, postfix: new HarmonyMethod(skillClamp));
                 RuntimeState.RidingCapPatched = true;
                 RuntimeState.Log("RIDING_CAP_PATCH_OK harmony=" + harmony.Id
-                    + " targets=Agent.InitializeAgentProperties,Agent.UpdateAgentProperties,AgentDrivenProperties.SetStat"
+                    + " targets=Agent.InitializeAgentProperties,Agent.UpdateAgentProperties,AgentDrivenProperties.SetStat,Hero.GetSkillValue"
+                    + " skill_clamp=Hero.GetSkillValue"
                     + " enabled=" + RuntimeState.RidingCapEnabled + " cap=" + RuntimeState.RidingCap);
                 return true;
             }

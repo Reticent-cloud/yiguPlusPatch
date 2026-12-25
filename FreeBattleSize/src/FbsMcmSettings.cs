@@ -86,8 +86,8 @@ namespace FreeBattleSize
             }
         }
 
-        [SettingPropertyBool("限制骑术操控", Order = 0, RequireRestart = false,
-            HintText = "仅对玩家主角亲自骑乘的马匹生效：把转向（机动）中由骑术带来的部分限制在下面的等级，避免高骑术时按 A/D 转向过灵、原地打转。不会降低骑术等级或马匹速度，同伴与 AI 始终不受影响；骑术继续升级也不会让转向继续变快。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
+        [SettingPropertyBool("限制骑术等级", Order = 0, RequireRestart = false,
+            HintText = "仅对玩家主角生效：把骑术等级硬限制在下面的等级，转向（操控）与速度等全部骑术效果都按该等级计算，骑术升级到此为止，面板显示同步受限；同伴与 AI 始终不受影响。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
         [SettingPropertyGroup("骑术操控", GroupOrder = 2)]
         public bool PlayerRidingCapEnabled
         {
@@ -105,9 +105,9 @@ namespace FreeBattleSize
             }
         }
 
-        [SettingPropertyInteger("骑术操控等级上限", RuntimeState.RidingCapMin, RuntimeState.RidingCapMax, "0",
+        [SettingPropertyInteger("骑术等级上限", RuntimeState.RidingCapMin, RuntimeState.RidingCapMax, "0",
             Order = 1, RequireRestart = false,
-            HintText = "玩家主骑手用于坐骑转向（机动）的骑术等级上限，范围 100–1024，默认 330（原版封顶附近）。只影响骑术带来的转向加成，不降低骑术等级、不影响马匹速度、不放大其他加成；同伴与 AI 始终不受影响。骑术继续升级超过此上限时，转向加成就停在这里。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
+            HintText = "玩家主角骑术等级的硬上限，范围 100–1024，默认 330（原版封顶附近）。超过此等级的骑术不再生效：转向（操控）、速度等全部骑术加成都按此等级计算，面板显示也被限制到 330，骑术升级到此为止；1024 档等于不限。同伴与 AI 始终不受影响。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
         [SettingPropertyGroup("骑术操控", GroupOrder = 2)]
         public int PlayerRidingCap
         {

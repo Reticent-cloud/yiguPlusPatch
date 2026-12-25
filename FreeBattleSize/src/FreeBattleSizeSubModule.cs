@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "yigupluspatch/0.2.13-rename";
+        internal const string Version = "yigupluspatch/0.2.14-riding-skill-cap";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -210,7 +210,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.2.13 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.2.14 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -222,8 +222,8 @@ namespace FreeBattleSize
                 + "# Raise the main hero's learning limit to the engine skill table size (1024).\r\n"
                 + "# Only the player's main hero is affected; companions and AI heroes keep vanilla limits.\r\n"
                 + "player_skill_cap_enabled=true\r\n"
-                + "# Cap only the main rider's Riding-dependent contribution to the mount's maneuver (turning).\r\n"
-                + "# Range: 100..1024. Default: 330. It does not lower skill levels, speed, or companions/AI.\r\n"
+                + "# Cap only the main hero's Riding skill at this level: every Riding effect (mount\r\n"
+                + "# maneuver/turning, speed, penalties) is computed at the cap. Range: 100..1024, default 330.\r\n"
                 + "player_riding_cap=330\r\n"
                 + "player_riding_cap_enabled=true\r\n"
                 + "# When true, a mount is killed on the next mission tick after its rider dies or is knocked unconscious.\r\n"

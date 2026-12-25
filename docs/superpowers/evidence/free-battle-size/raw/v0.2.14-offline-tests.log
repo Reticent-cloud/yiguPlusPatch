@@ -1,0 +1,634 @@
+PASS offline suite runs on .NET Framework (Harmony host requirement)
+TestRoot=C:\Users\Admin\AppData\Local\Temp\fbs-mcm-offline-a41f90d3e7d64c0c9933f136259e04a4
+PASS assembly references MCMv5
+PASS assembly references campaign and localization for the skill model patch
+PASS assembly references the view-model collections for the skill sheet and tooltip hooks
+PASS assembly references Bannerlord.UIExtenderEx for the remote-talk encyclopedia UI
+PASS assembly references SandBox.View and TaleWorlds.ScreenSystem for the map-conversation guard
+PASS settings type is public sealed
+PASS settings derives from AttributeGlobalSettings<T>
+PASS runtime version is yigupluspatch/0.2.14-riding-skill-cap
+PASS RuntimeState.Target defaults to 1500
+PASS RuntimeState.SiegeTarget defaults to 1000
+PASS RuntimeState.SkillCapLimit is 1024 (engine skill table size)
+PASS RuntimeState.SkillCapEnabled defaults to true
+PASS RuntimeState.SkillCapPatched defaults to false before install
+PASS RuntimeState riding cap range is 100..1024
+PASS RuntimeState.RidingCap defaults to 330
+PASS RuntimeState.RidingCapEnabled defaults to true
+PASS RuntimeState.RidingCapPatched defaults to false before install
+PASS new settings object reads runtime default 1500
+PASS new settings object reads runtime siege default 1000
+PASS new settings object reads runtime skill-cap default true
+PASS new settings object reads runtime riding cap default 330
+PASS new settings object reads runtime riding toggle default true
+PASS MCM settings Id
+PASS MCM display name
+PASS MCM folder name
+PASS MCM format is none (no second JSON source of truth)
+PASS target property has one MCM SettingPropertyInteger attribute
+PASS MCM slider range is 200..4000
+PASS MCM slider label
+PASS MCM option does not require a restart
+PASS MCM hint states tested tiers, persistence and next-battle effect
+PASS MCM property group
+PASS SiegeBattleSize is an int property
+PASS siege property has one MCM SettingPropertyInteger attribute
+PASS MCM siege range is 200..4000
+PASS MCM siege slider label
+PASS MCM siege option does not require a restart
+PASS MCM siege hint states default, sally-out scope, persistence and next-battle effect
+PASS MCM siege property group matches the battlefield-size group
+PASS PlayerSkillCapEnabled is a bool property
+PASS skill-cap property has one MCM SettingPropertyBool attribute
+PASS MCM skill-cap toggle label
+PASS MCM skill-cap toggle does not require a restart
+PASS MCM skill-cap hint states limit, main-hero scope, persistence and restart policy
+PASS MCM skill-cap property group
+PASS MCMv5 assembly loaded by tests
+PASS PlayerRidingCap is an int property
+PASS riding cap property has one MCM SettingPropertyInteger attribute
+PASS MCM riding cap slider range is 100..1024
+PASS MCM riding cap slider label
+PASS MCM riding cap option does not require a restart
+PASS MCM riding cap hint states default, range, scope, persistence and restart policy
+PASS MCM riding cap property group
+PASS PlayerRidingCapEnabled is a bool property
+PASS riding cap toggle has one MCM SettingPropertyBool attribute
+PASS MCM riding cap toggle label
+PASS MCM riding cap toggle does not require a restart
+PASS MCM riding toggle hint states scope, what is capped, persistence and restart policy
+PASS MCM riding toggle property group
+PASS shipped config.txt header names 0.2.14
+PASS shipped config.txt contains player_skill_cap_enabled=true
+PASS shipped config.txt contains siege_battle_size=1000
+PASS shipped config.txt contains player_riding_cap=330
+PASS shipped config.txt contains player_riding_cap_enabled=true
+PASS shipped config.txt enables the module
+PASS shipped config.txt loads target 2000
+PASS shipped config.txt loads siege target 1000
+PASS shipped config.txt enables the player skill-cap lift
+PASS RuntimeState.ModuleRoot follows moved artifacts
+PASS shipped config.txt loads riding cap 330 and toggle true
+PASS config target above range clamps to 4000 on load
+PASS config siege below range clamps to 200 on load
+PASS target clamp log names key and bounds
+PASS siege clamp log names key and bounds
+PASS restoring shipped config restores both runtime targets
+PASS config riding cap above range clamps to 1024
+PASS riding cap high clamp log names key and bounds
+PASS config riding cap below range clamps to 100
+PASS riding cap low clamp log names key and bounds
+PASS missing riding keys fall back to 330 and true
+PASS config player_riding_cap_enabled=false disables the riding cap
+PASS restoring shipped config restores riding defaults and target
+PASS UI setter updates bound property to 1500
+PASS UI setter publishes 1500 to RuntimeState.Target (next getter read)
+PASS atomic save changes only target value and preserves comments/enabled/line endings
+PASS no temp or backup files remain after success
+PASS success log records old/new/persisted/path/next_battle
+PASS new settings instance reads updated runtime target
+PASS lower boundary 200 persists
+PASS upper boundary 4000 persists
+PASS out-of-range high request clamps to 4000 everywhere
+PASS out-of-range low request clamps to 200 everywhere
+PASS switching back to 2000 restores shipped config bytes
+PASS no failed-write log during successful round trips
+PASS UI setter updates the siege property to 2000
+PASS UI setter publishes 2000 to RuntimeState.SiegeTarget (next getter read)
+PASS siege edit leaves the field target untouched at 2000
+PASS siege save changes only the siege value and preserves comments/other keys/line endings
+PASS no temp or backup files remain after siege success
+PASS siege success log records old/new/persisted/path/next_battle
+PASS new settings instance reads updated runtime siege target
+PASS siege lower boundary 200 persists
+PASS siege upper boundary 4000 persists
+PASS siege high request clamps to 4000 everywhere
+PASS siege low request clamps to 200 everywhere
+PASS siege can be set to 2000 again
+PASS field edit publishes 1800 without touching siege 2000
+PASS field edit while siege=2000 preserves the siege key and other bytes
+PASS siege restore to 1000 leaves field 1800 untouched
+PASS restoring both targets restores shipped config bytes
+PASS no failed siege-write log during successful round trips
+PASS UI toggle publishes false to runtime
+PASS skill-cap save changes only its value and preserves comments/newlines
+PASS skill-cap save keeps the target value
+PASS no temp or backup files remain after skill-cap success
+PASS skill-cap success log records old/new/persisted/path
+PASS new settings instance reads updated runtime skill-cap
+PASS target edit preserves skill-cap=false
+PASS target round trip preserves skill-cap=false bytes
+PASS UI toggle publishes true to runtime
+PASS toggling skill-cap back to true restores shipped config bytes
+PASS riding cap UI publishes 450 to runtime
+PASS riding cap save changes only its value and preserves comments/newlines
+PASS no temp or backup files remain after riding cap success
+PASS riding cap success log records old/new/persisted/path/next_battle
+PASS new settings instance reads updated runtime riding cap
+PASS riding cap 100 at lower bound is accepted
+PASS riding cap 1024 at upper bound is accepted
+PASS riding cap 99 clamps to 100
+PASS riding cap 5000 clamps to 1024
+PASS riding cap 330 restores shipped config bytes
+PASS target edit preserves riding cap 500
+PASS target round trip preserves riding cap 500 bytes
+PASS riding cap 500 persists across target edits
+PASS riding cap back to 330 restores shipped bytes
+PASS riding toggle publishes false to runtime
+PASS riding toggle off changes only its value and preserves comments/newlines
+PASS no temp or backup files remain after riding toggle success
+PASS riding toggle success log records old/new/persisted/path/next_battle
+PASS new settings instance reads updated runtime riding toggle
+PASS target edit preserves riding toggle off
+PASS riding toggle publishes true to runtime
+PASS toggling riding cap back to true restores shipped bytes
+PASS riding cap success path never logs FAILED
+PASS bound property stays 2000 after failed write
+PASS runtime target stays 2000 after failed write
+PASS config bytes unchanged after failed write
+PASS no temp or backup files remain after failed write
+PASS failure log keeps old target and marks persisted=false
+PASS bound siege property stays 1000 after failed write
+PASS runtime siege target stays 1000 after failed write
+PASS config bytes unchanged after failed siege write
+PASS no temp or backup files remain after failed siege write
+PASS siege failure log keeps old target and marks persisted=false
+PASS field target stays 2000 after failed siege write
+PASS bound skill-cap stays true after failed write
+PASS runtime skill-cap stays true after failed write
+PASS config bytes unchanged after failed skill-cap write
+PASS no temp or backup files remain after failed skill-cap write
+PASS skill-cap failure log keeps old state and marks persisted=false
+PASS bound riding cap stays 330 after failed write
+PASS runtime riding cap stays 330 after failed write
+PASS riding toggle/runtime stay true after failed write
+PASS config bytes unchanged after failed riding writes
+PASS no temp or backup files remain after failed riding writes
+PASS riding cap failure log keeps old value and marks persisted=false
+PASS riding toggle failure log keeps old value and marks persisted=false
+PASS unavailable module root leaves target at 2000
+PASS unavailable module root leaves skill-cap at true
+PASS unavailable module root leaves siege target at 1000
+PASS unavailable module root leaves riding cap at 330
+PASS unavailable module root leaves riding toggle at true
+PASS unavailable module root is logged as rejected
+PASS unavailable module root skill-cap is logged as rejected
+PASS unavailable module root siege setting is logged as rejected
+PASS unavailable module root riding cap is logged as rejected
+PASS unavailable module root riding toggle is logged as rejected
+PASS rejected write leaves existing config bytes unchanged
+PASS first UI save without config.txt publishes 2500
+PASS first UI save without config.txt creates it
+PASS created config is enabled with 2500 and v0.2.14 comments
+PASS created config ships the skill-cap lift enabled
+PASS created config ships the default siege/sally-out target 1000
+PASS created config ships default riding cap 330 enabled
+PASS first-save log uses previous in-memory target
+PASS missing target appends one line and preserves enabled=false/comments
+PASS missing target with LF and no trailing newline is appended cleanly
+PASS all duplicate/whitespace target lines are replaced, other bytes preserved
+PASS duplicate-key file update publishes 1900
+PASS fresh-module writes leave no temp or backup files
+PASS missing siege key appends one line and preserves comments/other keys
+PASS missing siege key update publishes 2300
+PASS missing siege key save logs persisted=true with path and previous target
+PASS all duplicate/whitespace siege lines are replaced, LF/no-tail bytes preserved
+PASS duplicate-key siege file update publishes 2200
+PASS siege writes leave no temp or backup files
+PASS fresh siege save logs persisted=true with path
+PASS missing skill-cap key appends one lowercase false line
+PASS target edit after missing skill-cap key preserves both values
+PASS skill-cap toggle true replaces only its value
+PASS fresh skill-cap edits publish runtime state
+PASS all duplicate/whitespace skill-cap lines are replaced, LF/no-tail bytes preserved
+PASS skill-cap writes leave no temp or backup files
+PASS fresh skill-cap save logs persisted=true with path
+PASS riding cap updates only its own key
+PASS riding cap file update publishes 450
+PASS fresh riding cap save logs persisted=true with path and previous value
+PASS missing riding cap appends one CRLF line and preserves other lines
+PASS missing riding cap save publishes 560
+PASS fresh riding cap save after missing key logs old 450
+PASS riding toggle off changes only its own value
+PASS riding toggle off publishes false to runtime
+PASS fresh riding toggle off logs old true and new false
+PASS missing riding toggle appends one CRLF line and preserves other lines
+PASS missing riding toggle save publishes true
+PASS fresh riding toggle on logs old false
+PASS all duplicate/whitespace riding cap lines are replaced, LF/no-tail bytes preserved
+PASS duplicate riding cap file update publishes 620
+PASS riding writes leave no temp or backup files
+PASS all duplicate/whitespace riding toggle lines are replaced, LF/no-tail bytes preserved
+PASS duplicate riding toggle file update publishes true
+PASS duplicate riding toggle save logs old false
+PASS reloaded shipped config returns runtime target to 2000
+PASS reloaded shipped config returns runtime skill-cap to true
+PASS early settings object starts at 2000
+PASS early settings object starts with skill-cap true
+PASS early settings object starts with riding cap 330 enabled
+PASS ReconcileRidingCapFromRuntime exists
+PASS ReconcileRidingCapFromRuntime(bool,int) signature
+PASS ReconcileRidingCapFromRuntime adopts disabled/500 without writing
+PASS ReconcileRidingCapFromRuntime leaves runtime riding state unchanged
+PASS ReconcileRidingCapFromRuntime adopts enabled/330 again
+PASS ReconcileFromRuntime adopts loaded target 1500 without writing
+PASS ReconcileFromRuntime adopts loaded siege target 2000 without writing
+PASS ReconcileFromRuntime leaves runtime siege target unchanged
+PASS ReconcilePlayerSkillCapFromRuntime adopts false without writing
+PASS ReconcilePlayerSkillCapFromRuntime leaves runtime state unchanged
+PASS ReconcilePlayerSkillCapFromRuntime adopts true again
+PASS reconcile methods are read-only for config.txt
+PASS ManagedPatches type exists in the built assembly
+PASS GetRealBattleSizePrefix exists
+PASS GetRealBattleSizeForSiegePrefix exists
+PASS GetRealBattleSizeForSallyOutPrefix exists
+PASS GetRealBattleSizePrefix is a static (ref int __result) prefix returning bool
+PASS GetRealBattleSizeForSiegePrefix is a static (ref int __result) prefix returning bool
+PASS GetRealBattleSizeForSallyOutPrefix is a static (ref int __result) prefix returning bool
+PASS active field prefix replaces the result with field target 4000
+PASS active siege prefix returns the separate siege target 2000, not field 4000
+PASS active sally-out prefix returns the siege target 2000
+PASS GetRealBattleSizePrefix passes through the vanilla result when disabled
+PASS GetRealBattleSizeForSiegePrefix passes through the vanilla result when disabled
+PASS GetRealBattleSizeForSallyOutPrefix passes through the vanilla result when disabled
+PASS GetRealBattleSizePrefix passes through the vanilla result when not marked patched
+PASS GetRealBattleSizeForSiegePrefix passes through the vanilla result when not marked patched
+PASS GetRealBattleSizeForSallyOutPrefix passes through the vanilla result when not marked patched
+PASS siege prefix still returns 2000 after toggles while the field target is 4000
+PASS Harmony assembly is available for the offline patch-contract check
+PASS SkillCapPatches type exists in the built assembly
+PASS RateSkillValue helper exists
+PASS RateSkillValue(200,330) = 200: below the vanilla limit keeps the actual skill value
+PASS RateSkillValue(330,330) = 330: at the vanilla limit keeps the actual skill value
+PASS RateSkillValue(331,330) = 330: one point above the limit samples the rounded limit
+PASS RateSkillValue(400,330) = 330: mid band above the limit samples the rounded limit
+PASS RateSkillValue(1024,330) = 330: the engine table ceiling still samples the rounded limit
+PASS RateSkillValue(1025,330) = 1025: past the engine table ceiling keeps the actual skill value
+PASS RateSkillValue(1030,1030) = 1030: higher custom limit is respected at 1030
+PASS RateSkillValue(1050,1100) = 1050: a model limit above 1024 is never lowered
+PASS RateSkillValue(0,0) = 0: zero skill and zero limit stay unchanged
+PASS EffectiveLearningLimit helper exists
+PASS EffectiveLearningLimit(330) = 1024 for the displayed skill sheet cap
+PASS EffectiveLearningLimit(1024) = 1024 for the displayed skill sheet cap
+PASS EffectiveLearningLimit(1200) = 1200 for the displayed skill sheet cap
+PASS RaiseLearningLimit helper exists
+PASS RaiseLearningLimit lifts a 330.4 learning limit to 1024 using a real ExplainedNumber
+PASS RaiseLearningLimit never lowers a limit already above 1024
+PASS GetFocusFactorPostfix exists (unprotected gameplay hook)
+PASS RefreshWithCurrentValuesPostfix exists (character sheet refresh hook)
+PASS GetLearningRateTooltipPostfix exists
+PASS GetLearningLimitTooltipPostfix exists
+PASS the removed protected-model postfix is no longer present
+PASS GetFocusFactorPostfix is (HeroDeveloper __instance, SkillObject skill, ref float __result)
+PASS GetFocusFactorPostfix leaves the learning rate unchanged while not patched and without a hero
+PASS RefreshWithCurrentValuesPostfix is (SkillVM __instance)
+PASS RefreshWithCurrentValuesPostfix is a no-op without a SkillVM instance
+PASS GetLearningRateTooltipPostfix mirrors (attributes, focusValue, skillValue, skill, ref List<TooltipProperty>)
+PASS GetLearningRateTooltipPostfix leaves the tooltip unchanged while not patched
+PASS GetLearningLimitTooltipPostfix mirrors (attributes, focusValue, skill, ref List<TooltipProperty>)
+PASS GetLearningLimitTooltipPostfix leaves the tooltip unchanged while not patched
+PASS TryInstall patches HeroDeveloper.GetFocusFactor
+PASS SKILL_CAP_PATCH_OK log records the unprotected gameplay hook, limit and main-hero scope
+PASS SKILL_CAP_UI_PATCH_OK log records the SkillVM refresh hook
+PASS SKILL_CAP_UI_PATCH_OK log records the learning-rate tooltip hook
+PASS SKILL_CAP_UI_PATCH_OK log records the learning-limit tooltip hook
+PASS Harmony reports exactly one installed FreeBattleSize postfix on HeroDeveloper.GetFocusFactor
+PASS Harmony reports exactly one installed FreeBattleSize postfix on SkillVM.RefreshWithCurrentValues
+PASS Harmony reports exactly one installed FreeBattleSize postfix on CampaignUIHelper.GetLearningRateTooltip
+PASS Harmony reports exactly one installed FreeBattleSize postfix on CampaignUIHelper.GetLearningLimitTooltip
+PASS no FreeBattleSize postfix is installed on the Yigu-protected DefaultCharacterDevelopmentModel.CalculateLearningLimit
+PASS no FreeBattleSize postfix is installed on the Yigu-protected DefaultCharacterDevelopmentModel.CalculateLearningRate
+PASS installed GetFocusFactorPostfix returns unchanged when Campaign.Current/hero is unavailable
+PASS installed RefreshWithCurrentValuesPostfix is inert without a SkillVM instance
+PASS installed GetLearningRateTooltipPostfix is inert without a hero
+PASS installed GetLearningLimitTooltipPostfix is inert without a hero
+PASS three vanilla BannerlordConfig battle-size getters exist in the game bin
+PASS ManagedPatches.Install(Harmony) exists
+PASS installed field getter returns field target 4000
+PASS installed siege getter returns separate siege target 2000
+PASS installed sally-out getter returns siege target 2000
+PASS Harmony reports exactly one installed siege-layer prefix on BannerlordConfig.GetRealBattleSize
+PASS Harmony reports exactly one installed siege-layer prefix on BannerlordConfig.GetRealBattleSizeForSiege
+PASS Harmony reports exactly one installed siege-layer prefix on BannerlordConfig.GetRealBattleSizeForSallyOut
+PASS RidingCapPatches type exists in the built assembly
+PASS RidingCapPatches.CapManeuver pure helper exists
+PASS CapManeuver(float,float,int,int,int,float,float) signature
+PASS riding 902 with only the generic 0.0004/level term caps to 113.2 at 330
+PASS The Way of the Saddle bonus above 250 is replaced with its value at the cap (140.368)
+PASS Nimble Steed additive factor is preserved when scaling down to the cap (152.768)
+PASS negative other factors are preserved when scaling down to the cap (127.968)
+PASS a cap below the epic threshold removes the saddle bonus entirely (109.6)
+PASS riding below the cap leaves maneuver unchanged
+PASS riding equal to the cap leaves maneuver unchanged
+PASS non-positive cap leaves maneuver unchanged
+PASS NaN actual maneuver is passed through unchanged
+PASS non-positive ground maneuver is passed through unchanged
+PASS non-positive actual maneuver is passed through unchanged
+PASS an actual maneuver already below its ground maneuver is passed through unchanged
+PASS a negative saddle bonus is rejected and leaves maneuver unchanged
+PASS a non-positive maneuver factor is rejected and leaves maneuver unchanged
+PASS RidingCapPatches.ClampRiding pure helper exists
+PASS ClampRiding(902,330) returns 330
+PASS ClampRiding(330,330) returns 330
+PASS ClampRiding(100,330) keeps 100
+PASS ClampRiding(500,0) passes through for a non-positive cap
+PASS ClampRiding(500,-1) passes through for a negative cap
+PASS RidingCapPatches.RidingXpStopped pure helper exists
+PASS RidingXpStopped(330,330) stops Riding experience at the cap
+PASS RidingXpStopped(329,330) keeps learning below the cap
+PASS RidingXpStopped(500,0) never stops experience for a non-positive cap
+PASS RidingCapPatches.HeroGetSkillValuePostfix exists (primary Riding clamp)
+PASS HeroGetSkillValuePostfix is (Hero __instance, SkillObject skill, ref int __result)
+PASS HeroGetSkillValuePostfix is a no-op without a main hero and never throws
+PASS RidingCapPatches.IsEligiblePlayerRider pure helper exists
+PASS IsEligiblePlayerRider(bool,bool,bool) signature
+PASS a non-main AI rider that is not the player character is ineligible
+PASS the main agent is eligible even before controller or character checks
+PASS a player-controlled rider is eligible before MainAgent is assigned
+PASS the player character riding a spawned mount is eligible before the rider Build assigns MainAgent
+PASS RidingCapPatches.ReconcileMainAgentMount exists for the post-spawn safety net
+PASS RidingCapPatches.Reset exists for mission lifecycle cleanup
+PASS RidingCapPatches.Reset is a safe no-op outside a mission
+PASS ReconcileMainAgentMount is a safe no-op without a live mission
+PASS ReconcileMainAgentMount without a mission never logs RIDING_CAP_RECONCILE_ERROR
+PASS ReconcileMainAgentMount without a mission does not log a reconcile line
+PASS riding patch entry points BeginStatsContext/EndStatsContext/CapMountManeuverPrefix exist
+PASS RidingCapPatches.TryInstall(Harmony) exists
+PASS TryInstall takes one Harmony argument
+PASS Agent/AgentDrivenProperties/DrivenProperty types exist in the game bin
+PASS Agent.InitializeAgentProperties(Equipment,AgentBuildData), Agent.UpdateAgentProperties() and AgentDrivenProperties.SetStat(DrivenProperty,float) exist
+PASS RidingCapPatches.TryInstall(Harmony) returns true on the real game assembly
+PASS TryInstall sets RuntimeState.RidingCapPatched=true
+PASS TryInstall logs RIDING_CAP_PATCH_OK with the Harmony instance id
+PASS exactly one owned prefix and postfix are installed on Agent.InitializeAgentProperties
+PASS exactly one owned prefix and postfix are installed on Agent.UpdateAgentProperties
+PASS exactly one owned prefix is installed on AgentDrivenProperties.SetStat
+PASS SetStat passes the value through when no Agent stats context is active
+PASS BeginStatsContext returns null previous context for an outer call
+PASS SetStat on another AgentDrivenProperties instance inside a stats context stays untouched
+PASS BeginStatsContext returns the current Agent for a nested call
+PASS EndStatsContext restores the outer context
+PASS SetStat passes through after the stats context has ended
+PASS installed cap is inert without a live campaign/rider
+PASS idle and wrong-context calls never log RIDING_CAP_ERROR
+PASS UnpatchAll removes the riding contract prefixes
+PASS RuntimeState.KillMountOnRiderDeath exists
+PASS RuntimeState.MountDeathPatched exists
+PASS RuntimeState.KillMountOnRiderDeath defaults to true
+PASS RuntimeState.MountDeathPatched defaults to false before install
+PASS KillMountOnRiderDeath is a bool MCM property
+PASS mount-death toggle has one MCM SettingPropertyBool attribute
+PASS MCM mount-death toggle label
+PASS MCM mount-death toggle does not require a restart
+PASS MCM mount-death hint states scope, terminal states, persistence and restart policy
+PASS MCM mount-death property group
+PASS new settings object reads runtime mount-death default true
+PASS shipped config.txt header names 0.2.14
+PASS shipped config.txt contains kill_mount_on_rider_death=true
+PASS shipped config.txt loads the mount-death toggle as true
+PASS config kill_mount_on_rider_death=false disables the feature
+PASS invalid mount-death config value falls back to true
+PASS missing mount-death key keeps the default true
+PASS DefaultConfigText ships the mount-death toggle true under the v0.2.14 header
+PASS TryApplyUiKillMountOnRiderDeath(bool, out bool) exists
+PASS UI mount-death toggle publishes false to runtime
+PASS mount-death UI off changes only its own value and preserves comments/line endings
+PASS no temp or backup files remain after mount-death toggle success
+PASS mount-death success log records old/new/persisted/path/next_battle
+PASS new settings object reads updated runtime mount-death toggle
+PASS target edit preserves kill_mount_on_rider_death=false
+PASS target round trip preserves kill_mount_on_rider_death=false bytes
+PASS mount-death toggle back to true restores shipped config bytes
+PASS missing mount-death key is appended once with lowercase false
+PASS missing mount-death key update publishes false
+PASS failed mount-death write leaves toggle/runtime true
+PASS failed mount-death write leaves existing config bytes unchanged
+PASS no temp or backup files remain after failed mount-death write
+PASS mount-death failure log keeps old value and marks persisted=false
+PASS unavailable module root leaves mount-death toggle at true
+PASS rejected mount-death write leaves config bytes unchanged
+PASS unavailable module root mount-death is logged as rejected
+PASS first save without config.txt creates config.txt for v0.2.14
+PASS first-save default config ships mount-death enabled under the v0.2.14 header
+PASS ReconcileKillMountOnRiderDeathFromRuntime(bool) exists
+PASS ReconcileKillMountOnRiderDeathFromRuntime(false) updates only the settings object
+PASS ReconcileKillMountOnRiderDeathFromRuntime(true) restores the settings object without disk writes
+PASS MountDeathPatches type exists in the built assembly
+PASS IsTerminalRiderState(AgentState) exists
+PASS ShouldQueueMount(bool,bool,bool,bool) exists
+PASS ShouldKillQueuedMount(bool,bool,bool,bool,bool) exists
+PASS IsTerminalRiderState treats Killed as terminal
+PASS IsTerminalRiderState treats Unconscious as terminal
+PASS IsTerminalRiderState ignores Active
+PASS IsTerminalRiderState ignores Routed
+PASS ShouldQueueMount: enabled human terminal rider with mount queues
+PASS ShouldQueueMount: disabled feature never queues
+PASS ShouldQueueMount: non-human rider never queues
+PASS ShouldQueueMount: non-terminal rider state never queues
+PASS ShouldQueueMount: rider without a mount never queues
+PASS ShouldKillQueuedMount: enabled live same-mission unridden mount dies
+PASS ShouldKillQueuedMount: disabled feature never kills a queued mount
+PASS ShouldKillQueuedMount: a different or finished mission never kills
+PASS ShouldKillQueuedMount: inactive mount is skipped
+PASS ShouldKillQueuedMount: already dead mount is skipped
+PASS ShouldKillQueuedMount: mount ridden by another living rider is skipped
+PASS FlushPending/Reset/PendingCount diagnostics exist
+PASS Reset leaves no pending mounts
+PASS FlushPending is a no-op with an empty queue
+PASS OnAgentRemovedPostfix exists
+PASS OnAgentRemovedPostfix consumes the Mission.OnAgentRemoved affectedAgent/agentState subset
+PASS MountDeathPatches.TryInstall(Harmony) exists
+PASS Mission.OnAgentRemoved(Agent,Agent,AgentState,KillingBlow) exists
+PASS TryInstall reports success and marks MountDeathPatched
+PASS MOUNT_DEATH_PATCH_OK records harmony and target
+PASS Harmony reports exactly one installed FreeBattleSize postfix on Mission.OnAgentRemoved
+PASS installed OnAgentRemovedPostfix is inert for a null affectedAgent
+PASS idle postfix calls never log MOUNT_DEATH_QUEUE_ERROR
+PASS idle postfix calls enqueue nothing
+PASS FlushPending stays inert when no live queued mount exists
+PASS empty flush never logs MOUNT_DEATH_KILL_ERROR
+PASS UnpatchAll removes the mount-death postfix from Mission.OnAgentRemoved
+PASS RuntimeState agent-slot budget range fields exist
+PASS RuntimeState agent-slot budget state fields exist
+PASS agent-slot budget range is 400..8160
+PASS RuntimeState.MaxAgentSlots defaults to 4800
+PASS RuntimeState.AgentSlotBudgetEnabled defaults to true
+PASS RuntimeState.AgentSlotBudgetPatched defaults to false before install
+PASS AgentSlotBudgetEnabled is a bool MCM property
+PASS MaxAgentSlots is an int MCM property
+PASS agent-slot budget toggle has one MCM SettingPropertyBool attribute
+PASS MCM agent-slot budget toggle label
+PASS MCM agent-slot budget toggle does not require a restart
+PASS MCM agent-slot budget toggle hint states costs, defaults, persistence and restart policy
+PASS MCM agent-slot budget toggle group is 性能预算 order 4
+PASS new settings object reads runtime agent-slot budget toggle default true
+PASS max agent slots has one MCM SettingPropertyInteger attribute
+PASS MCM max agent slots range is 400..8160
+PASS MCM max agent slots label
+PASS MCM max agent slots does not require a restart
+PASS MCM max agent slots hint states default, preset, costs, persistence and restart policy
+PASS MCM max agent slots group is 性能预算 order 4
+PASS new settings object reads runtime max agent slots default 4800
+PASS shipped config.txt header names 0.2.14
+PASS shipped config.txt contains enabled agent-slot budget at 4800
+PASS shipped config.txt loads agent-slot budget enabled at 4800
+PASS loading v0.2.14 config preserves earlier defaults
+PASS max_agent_slots above range clamps to 8160 on load
+PASS max_agent_slots clamp log names key and bounds
+PASS max_agent_slots below range clamps to 400 on load
+PASS invalid max_agent_slots falls back to default 4800
+PASS missing max_agent_slots keeps default 4800
+PASS agent_slot_budget_enabled=false disables the feature
+PASS invalid agent_slot_budget_enabled falls back to true
+PASS DefaultConfigText ships the agent-slot budget under the v0.2.14 header
+PASS TryApplyUiAgentSlotBudgetEnabled(bool, out bool) exists
+PASS TryApplyUiMaxAgentSlots(int, out int) exists
+PASS UI agent-slot toggle publishes false to runtime
+PASS UI agent-slot toggle off changes only its own value and preserves comments/line endings
+PASS no temp or backup files remain after agent-slot toggle success
+PASS agent-slot toggle success log records old/new/persisted/path/next_battle
+PASS runtime agent-slot toggle reflects UI false
+PASS new settings object reads updated runtime agent-slot toggle
+PASS agent-slot toggle back to true restores shipped config bytes
+PASS UI max agent slots publishes 6000 to runtime
+PASS max agent slots UI changes only its own value and preserves comments/line endings
+PASS max agent slots success log records old/new/persisted/path/next_battle
+PASS target edit preserves max_agent_slots=6000
+PASS max agent slots UI clamps above range to 8160 before persisting
+PASS max agent slots UI clamps below range to 400 before persisting
+PASS max agent slots back to 4800 restores shipped config bytes
+PASS missing max_agent_slots key is appended once
+PASS missing agent_slot_budget_enabled key is appended once with lowercase false
+PASS failed agent-slot toggle write leaves toggle/runtime true
+PASS failed max agent slots write leaves value/runtime 4800
+PASS failed agent-slot writes leave existing config bytes unchanged
+PASS no temp or backup files remain after failed agent-slot writes
+PASS agent-slot toggle failure log keeps old value and marks persisted=false
+PASS max agent slots failure log keeps old value and marks persisted=false
+PASS unavailable module root leaves agent-slot toggle true
+PASS unavailable module root leaves max agent slots at 4800
+PASS rejected agent-slot writes leave config bytes unchanged
+PASS unavailable module root agent-slot toggle is logged as rejected
+PASS unavailable module root max agent slots is logged as rejected
+PASS first save without config.txt creates config.txt for v0.2.14
+PASS first-save default config ships agent-slot budget defaults under the v0.2.14 header
+PASS ReconcileAgentSlotBudgetFromRuntime(bool,int) exists
+PASS ReconcileAgentSlotBudgetFromRuntime updates only the settings object without disk/runtime writes
+PASS ReconcileAgentSlotBudgetFromRuntime restores the settings object without disk writes
+PASS AgentSlotBudgetPatches type exists in the built assembly
+PASS ComputeSlotCost(bool,bool) exists
+PASS BuildPrefixCosts(bool[]) exists
+PASS PlanInitialCounts(int[],int[][],int) exists
+PASS FindMaxAffordableCount(int[],int) exists
+PASS ComputeSlotCost: mounted troop spawned with horse costs 2
+PASS ComputeSlotCost: mounted troop spawned without horse costs 1
+PASS ComputeSlotCost: foot troop never gets a horse slot
+PASS ComputeSlotCost: foot troop without horse costs 1
+PASS BuildPrefixCosts turns mount flags into cumulative slot costs
+PASS BuildPrefixCosts returns [0] for an empty list
+PASS FindMaxAffordableCount with remaining -1 returns 0
+PASS FindMaxAffordableCount with remaining 0 returns 0
+PASS FindMaxAffordableCount with remaining 1 returns 0
+PASS FindMaxAffordableCount with remaining 2 returns 1
+PASS FindMaxAffordableCount with remaining 3 returns 2
+PASS FindMaxAffordableCount with remaining 4 returns 2
+PASS FindMaxAffordableCount with remaining 5 returns 3
+PASS FindMaxAffordableCount with remaining 6 returns 3
+PASS FindMaxAffordableCount with remaining 7 returns 4
+PASS FindMaxAffordableCount with remaining 100 returns 4
+PASS PlanInitialCounts leaves 800v800 cavalry (cost 3200) unchanged within 4800
+PASS PlanInitialCounts scales 2000v2000 cavalry to 1200v1200 (4800 slots)
+PASS PlanInitialCounts scales 2000v2000 cavalry to 800v800 at the 3200 safe preset
+PASS PlanInitialCounts leaves 2000v2000 cavalry unchanged at budget 8160
+PASS PlanInitialCounts uses cumulative costs for mixed mounted/foot formations
+PASS PlanInitialCounts floors each side proportionally (10:5 at budget 10 becomes 7:3)
+PASS PlanInitialCounts with zero budget produces zero initial troops
+PASS PlanInitialCounts asymmetric sides stay within budget
+PASS SpawnTroopsPrefix exists
+PASS AgentSlotBudgetPatches.TryInstall(Harmony) exists
+PASS AgentSlotBudgetPatches.Reset() exists
+PASS MissionBattleSideSpawnContext.SpawnTroops(int,bool) exists
+PASS SpawnTroops parameter names match the Harmony prefix
+PASS SpawnTroopsPrefix consumes context, ref number, isReinforcement
+PASS TryInstall reports success and marks AgentSlotBudgetPatched
+PASS AGENT_BUDGET_PATCH_OK records harmony and target
+PASS Harmony reports exactly one installed FreeBattleSize prefix on MissionBattleSideSpawnContext.SpawnTroops
+PASS installed SpawnTroopsPrefix is inert for a null context and never logs AGENT_BUDGET_ERROR
+PASS AgentSlotBudgetPatches.Reset is callable
+PASS Reset leaves PlanScaled false
+PASS Reset leaves ReinforcementsAllowed zero
+PASS Reset leaves ReinforcementsBlocked zero
+PASS UnpatchAll removes the agent-slot budget prefix from SpawnTroops
+PASS RuntimeState.EncyclopediaRemoteTalkEnabled exists
+PASS RuntimeState.EncyclopediaRemoteTalkEnabled defaults to true
+PASS shipped config.txt contains encyclopedia_remote_talk_enabled=true
+PASS shipped config.txt loads the remote-talk toggle as true
+PASS config encyclopedia_remote_talk_enabled=false disables the feature
+PASS invalid encyclopedia_remote_talk_enabled falls back to true
+PASS missing encyclopedia_remote_talk_enabled keeps the default true
+PASS DefaultConfigText ships the remote-talk toggle under the v0.2.14 header
+PASS EncyclopediaRemoteTalkEnabled is a bool MCM property
+PASS remote-talk toggle has one MCM SettingPropertyBool attribute
+PASS MCM remote-talk toggle label
+PASS MCM remote-talk toggle does not require a restart
+PASS MCM remote-talk toggle hint states the feature, entry point, persistence and restart policy
+PASS MCM remote-talk property group is 飞鸽传书 order 5
+PASS new settings object reads runtime remote-talk default true
+PASS TryApplyUiEncyclopediaRemoteTalkEnabled(bool, out bool) exists
+PASS UI remote-talk toggle publishes false to runtime
+PASS UI remote-talk toggle off changes only its own value and preserves comments/line endings
+PASS no temp or backup files remain after remote-talk toggle success
+PASS remote-talk toggle success log records old/new/persisted/path/next_use
+PASS runtime remote-talk toggle reflects UI false
+PASS new settings object reads updated runtime remote-talk toggle
+PASS remote-talk toggle back to true restores shipped config bytes
+PASS missing encyclopedia_remote_talk_enabled key is appended once with lowercase false
+PASS failed remote-talk write leaves toggle/runtime true
+PASS failed remote-talk write leaves existing config bytes unchanged
+PASS no temp or backup files remain after failed remote-talk write
+PASS remote-talk toggle failure log keeps old value and marks persisted=false
+PASS unavailable module root leaves remote-talk toggle true
+PASS rejected remote-talk write leaves config bytes unchanged
+PASS unavailable module root remote-talk toggle is logged as rejected
+PASS first save without config.txt creates config.txt for v0.2.14
+PASS first-save default config ships remote-talk enabled under the v0.2.14 header
+PASS ReconcileEncyclopediaRemoteTalkFromRuntime(bool) exists
+PASS ReconcileEncyclopediaRemoteTalkFromRuntime updates only the settings object without disk/runtime writes
+PASS ReconcileEncyclopediaRemoteTalkFromRuntime restores the settings object without disk writes
+PASS RemoteTalk type exists in the built assembly
+PASS GetHeroIneligibility/IsHeroTalkEligible exist
+PASS RequestTalk/Tick/IsMapConversationReleased exist
+PASS ClearAll/HasPendingRequest exist
+PASS GetHeroIneligibility(null) rejects with hero-null
+PASS IsHeroTalkEligible(null) is false
+PASS RequestTalk(null) never throws
+PASS RequestTalk(null) logs REMOTE_TALK_REQUEST_IGNORED with the reason
+PASS rejected request never becomes pending
+PASS Tick is a no-op without a pending request
+PASS IsMapConversationReleased is false outside a campaign
+PASS UIExtenderEx assembly is available for the remote-talk UI contract check
+PASS FbsEncyclopediaHeroPageRemoteTalkPrefabExtension type exists
+PASS FbsEncyclopediaHeroPageRemoteTalkMixin type exists
+PASS FbsRemoteTalkCampaignBehavior type exists
+PASS remote-talk behavior derives from CampaignBehaviorBase
+PASS remote-talk behavior implements RegisterEvents and SyncData
+PASS mixin has one ViewModelMixin attribute
+PASS mixin refreshes on EncyclopediaHeroPageVM.RefreshValues
+PASS mixin exposes the four Fbs-prefixed DataSource properties
+PASS mixin exposes ExecuteFbsRemoteTalk as the only DataSourceMethod
+PASS prefab extension registers for both hero-page movies
+PASS prefab extension covers the vanilla and YiGu hero-page movie names
+PASS both prefab registrations anchor on the @SkillsText header
+PASS prefab insert type is Prepend (sibling before the skills header)
+PASS prefab extension exposes GetPrefabExtension
+PASS prefab content is one ButtonWidget root
+PASS button Id is FbsRemoteTalkButton
+PASS button click binds ExecuteFbsRemoteTalk
+PASS button visibility/enabled bind the mixin properties
+PASS button label binds FbsRemoteTalkText
+PASS button hint binds FbsRemoteTalkHint
+PASS button sets DoNotPassEventsToChildren so children cannot swallow the click
+PASS hint widget is disabled so it never blocks input (vanilla hover-hint pattern)
+PASS every binding in the button XML has a mixin DataSource property
+RESULT passed=632 failed=0 testRoot=C:\Users\Admin\AppData\Local\Temp\fbs-mcm-offline-a41f90d3e7d64c0c9933f136259e04a4

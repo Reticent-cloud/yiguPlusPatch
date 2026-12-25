@@ -95,12 +95,26 @@ namespace FreeBattleSize
         {
             try
             {
-                if (!IsActive() || __instance == null || skill == null)
+                if (__instance == null || skill == null)
                 {
                     return;
                 }
                 Hero hero = __instance.Hero;
                 if (hero == null || !ReferenceEquals(hero, Hero.MainHero))
+                {
+                    return;
+                }
+                // v0.2.14 riding hard cap: no Riding experience past the cap, no
+                // matter whether the skill learning lift is enabled. hero.GetSkillValue
+                // already returns the clamped value (RidingCapPatches postfix).
+                if (RuntimeState.Enabled && RuntimeState.RidingCapEnabled
+                    && ReferenceEquals(skill, DefaultSkills.Riding)
+                    && RidingCapPatches.RidingXpStopped(hero.GetSkillValue(skill), RuntimeState.RidingCap))
+                {
+                    __result = 0f;
+                    return;
+                }
+                if (!IsActive())
                 {
                     return;
                 }
