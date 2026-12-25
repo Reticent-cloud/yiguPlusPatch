@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.12-remote-talk-fix";
+        internal const string Version = "yigupluspatch/0.2.13-rename";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -210,7 +210,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# FreeBattleSize 0.2.12 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.2.13 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"

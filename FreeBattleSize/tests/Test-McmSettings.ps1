@@ -7,7 +7,7 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.12 MCM settings page (field battle size plus a
+# Offline contract tests for the v0.2.13 MCM settings page (field battle size plus a
 # separate siege/defence/sally-out battle size), its config.txt persistence, the
 # player skill-cap patch contract, the player riding-maneuver cap patch contract
 # and the rider-removed mount-death patch contract.
@@ -146,7 +146,7 @@ Check ($references -contains 'Bannerlord.UIExtenderEx') 'assembly references Ban
 Check ($references -contains 'SandBox.View' -and $references -contains 'TaleWorlds.ScreenSystem') 'assembly references SandBox.View and TaleWorlds.ScreenSystem for the map-conversation guard'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.12-remote-talk-fix') 'runtime version is v0.2.12-remote-talk-fix'
+Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.13-rename') 'runtime version is yigupluspatch/0.2.13-rename'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -168,9 +168,9 @@ if ($hasRideUI) {
     Check ($s.PlayerRidingCap -eq 330) 'new settings object reads runtime riding cap default 330'
     Check ($s.PlayerRidingCapEnabled) 'new settings object reads runtime riding toggle default true'
 }
-Check ($s.Id -ceq 'FreeBattleSize') 'MCM settings Id'
-Check ($s.DisplayName -ceq 'FreeBattleSize 战场人数') 'MCM display name'
-Check ($s.FolderName -ceq 'FreeBattleSize') 'MCM folder name'
+Check ($s.Id -ceq 'yiguPlusPatch') 'MCM settings Id'
+Check ($s.DisplayName -ceq 'yiguPlusPatch 衣谷增强补丁') 'MCM display name'
+Check ($s.FolderName -ceq 'yiguPlusPatch') 'MCM folder name'
 Check ($s.FormatType -ceq 'none') 'MCM format is none (no second JSON source of truth)'
 $prop = $settingsType.GetProperty('TargetBattleSize')
 $integerAttr = @($prop.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyIntegerAttribute' })
@@ -252,7 +252,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# FreeBattleSize 0.2.12')) 'shipped config.txt header names 0.2.12'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.13')) 'shipped config.txt header names 0.2.13'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -519,7 +519,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.12')) 'created config is enabled with 2500 and v0.2.12 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.13')) 'created config is enabled with 2500 and v0.2.13 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1191,7 +1191,7 @@ if ([IO.File]::Exists($harmonyPath)) {
     }
 }
 
-# --- Mount death on rider removal contract (v0.2.12) ------------------------
+# --- Mount death on rider removal contract (v0.2.13) ------------------------
 $killMountField = $rt.GetField('KillMountOnRiderDeath', $static)
 $mountDeathPatchedField = $rt.GetField('MountDeathPatched', $static)
 Check ($null -ne $killMountField) 'RuntimeState.KillMountOnRiderDeath exists'
@@ -1221,7 +1221,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# FreeBattleSize 0.2.12')) 'shipped config.txt header names 0.2.12'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.13')) 'shipped config.txt header names 0.2.13'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1240,7 +1240,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# FreeBattleSize 0.2.12') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.12 header'
+Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.13') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.13 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1310,10 +1310,10 @@ try {
     if ($hasKillUI) {
         $kFresh = [Activator]::CreateInstance($settingsType)
         $kFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.12'
+        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.13'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# FreeBattleSize 0.2.12') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.12 header'
+            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.13') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.13 header'
         }
     }
 } finally {
@@ -1445,7 +1445,7 @@ if ($null -ne $mountDeathType) {
     }
 }
 
-# --- Agent slot budget contract (v0.2.12) -------------------------------------
+# --- Agent slot budget contract (v0.2.13) -------------------------------------
 $budgetMinField = $rt.GetField('AgentSlotBudgetMin', $static)
 $budgetMaxField = $rt.GetField('AgentSlotBudgetMax', $static)
 $maxAgentsField = $rt.GetField('MaxAgentSlots', $static)
@@ -1501,11 +1501,11 @@ if ($null -ne $budgetMaxProp) {
 }
 
 if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
-    Check ($originalText.Contains('# FreeBattleSize 0.2.12')) 'shipped config.txt header names 0.2.12'
+    Check ($originalText.Contains('# yiguPlusPatch 0.2.13')) 'shipped config.txt header names 0.2.13'
     Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
     Invoke-LoadConfig
     Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
-    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.12 config preserves earlier defaults'
+    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.13 config preserves earlier defaults'
 
     [IO.File]::WriteAllText($cfg, $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=9999'), [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
@@ -1529,7 +1529,7 @@ if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($budgetDefaultText.StartsWith('# FreeBattleSize 0.2.12') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.12 header'
+    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.13') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.13 header'
 }
 
 $setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
@@ -1611,7 +1611,7 @@ if ($budgetUiReady) {
     Check ((Get-LogText $log).Contains('AGENT_SLOT_BUDGET_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root agent-slot toggle is logged as rejected'
     Check ((Get-LogText $log).Contains('MAX_AGENT_SLOTS_UI_SET_REJECTED old=4800 requested=5000 reason=module-root-unavailable')) 'unavailable module root max agent slots is logged as rejected'
 
-    # First save without config.txt ships the v0.2.12 defaults.
+    # First save without config.txt ships the v0.2.13 defaults.
     $freshBudget = Join-Path $testRoot 'fresh-agent-slot-budget'
     [void][IO.Directory]::CreateDirectory($freshBudget)
     $freshBudgetCfg = Join-Path $freshBudget 'config.txt'
@@ -1620,10 +1620,10 @@ if ($budgetUiReady) {
     try {
         $bFresh = [Activator]::CreateInstance($settingsType)
         $bFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.12'
+        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.13'
         if ([IO.File]::Exists($freshBudgetCfg)) {
             $bFreshText = Read-Text $freshBudgetCfg
-            Check ($bFreshText.StartsWith('# FreeBattleSize 0.2.12') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.12 header'
+            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.13') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.13 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -1808,7 +1808,7 @@ if ($null -ne $budgetType) {
 }
 
 
-# --- Flying-pigeon letter remote-talk contract (v0.2.12) --------------------------
+# --- Flying-pigeon letter remote-talk contract (v0.2.13) --------------------------
 $remoteField = $rt.GetField('EncyclopediaRemoteTalkEnabled', $static)
 Check ($null -ne $remoteField) 'RuntimeState.EncyclopediaRemoteTalkEnabled exists'
 $rootField.SetValue($null, $installed)
@@ -1832,7 +1832,7 @@ if ($null -ne $remoteField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $remoteDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($remoteDefaultText.StartsWith('# FreeBattleSize 0.2.12') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.12 header'
+    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.13') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.13 header'
 }
 
 $remoteProp = $settingsType.GetProperty('EncyclopediaRemoteTalkEnabled')
@@ -1908,7 +1908,7 @@ if ($remoteUiReady) {
     Check ((Read-Text $cfg) -ceq $beforeRemoteReject) 'rejected remote-talk write leaves config bytes unchanged'
     Check ((Get-LogText $log).Contains('REMOTE_TALK_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root remote-talk toggle is logged as rejected'
 
-    # First save without config.txt ships the v0.2.12 defaults.
+    # First save without config.txt ships the v0.2.13 defaults.
     $freshRemote = Join-Path $testRoot 'fresh-remote-talk'
     [void][IO.Directory]::CreateDirectory($freshRemote)
     $freshRemoteCfg = Join-Path $freshRemote 'config.txt'
@@ -1917,10 +1917,10 @@ if ($remoteUiReady) {
     try {
         $rFresh = [Activator]::CreateInstance($settingsType)
         $rFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.12'
+        Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.13'
         if ([IO.File]::Exists($freshRemoteCfg)) {
             $rFreshText = Read-Text $freshRemoteCfg
-            Check ($rFreshText.StartsWith('# FreeBattleSize 0.2.12') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.12 header'
+            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.13') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.13 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)

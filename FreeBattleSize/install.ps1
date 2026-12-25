@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($SourceDir)) {
     $SourceDir = Join-Path $PSScriptRoot 'artifacts\FreeBattleSize'
 }
-$target = Join-Path $GameDir 'Modules\FreeBattleSize'
+$target = Join-Path $GameDir 'Modules\yiguPlusPatch'
 if (Test-Path -LiteralPath $target) {
     throw "Install target already exists: $target. Refusing to overwrite an existing installation."
 }

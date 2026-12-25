@@ -451,10 +451,10 @@ namespace FreeBattleSize
         {
             try
             {
-                _extender = UIExtender.Create("FreeBattleSize");
+                _extender = UIExtender.Create("yiguPlusPatch");
                 _extender.Register(typeof(FreeBattleSizeSubModule).Assembly);
                 _extender.Enable();
-                RuntimeState.Log("REMOTE_TALK_UI_READY module=FreeBattleSize"
+                RuntimeState.Log("REMOTE_TALK_UI_READY module=yiguPlusPatch"
                     + " movies=EncyclopediaHeroPage,YiguEncyclopediaHeroPage anchor=@SkillsText");
                 return true;
             }

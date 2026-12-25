@@ -22,9 +22,9 @@ namespace FreeBattleSize
         private int _maxAgentSlots = RuntimeState.MaxAgentSlots;
         private bool _encyclopediaRemoteTalkEnabled = RuntimeState.EncyclopediaRemoteTalkEnabled;
 
-        public override string Id { get { return "FreeBattleSize"; } }
-        public override string DisplayName { get { return "FreeBattleSize 战场人数"; } }
-        public override string FolderName { get { return "FreeBattleSize"; } }
+        public override string Id { get { return "yiguPlusPatch"; } }
+        public override string DisplayName { get { return "yiguPlusPatch 衣谷增强补丁"; } }
+        public override string FolderName { get { return "yiguPlusPatch"; } }
         public override string FormatType { get { return "none"; } }
 
         [SettingPropertyInteger("目标战场人数", RuntimeState.MinTarget, RuntimeState.MaxTarget, "0",

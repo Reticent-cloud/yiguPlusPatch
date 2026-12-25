@@ -40,6 +40,8 @@ namespace FreeBattleSize
         [ThreadStatic]
         private static bool _forcePlayerContext;
         private static string _lastAppliedKey;
+        private static string _lastSkipKey;
+        private static int _writesSeen;
         private static int _lastReconciledMountIndex = -1;
         private static int _lastReconciledRiderIndex = -1;
         private static int _lastReconciledCap = -1;
@@ -173,7 +175,8 @@ namespace FreeBattleSize
                     RuntimeState.Log("RIDING_CAP_RECONCILE mount_index="
                         + mount.Index.ToString(CultureInfo.InvariantCulture)
                         + " rider_index=" + main.Index.ToString(CultureInfo.InvariantCulture)
-                        + " cap=" + cap.ToString(CultureInfo.InvariantCulture));
+                        + " cap=" + cap.ToString(CultureInfo.InvariantCulture)
+                        + " writes_seen=" + _writesSeen.ToString(CultureInfo.InvariantCulture));
                 }
                 finally
                 {
@@ -189,6 +192,9 @@ namespace FreeBattleSize
         // Prefix on AgentDrivenProperties.SetStat(DrivenProperty, float). It only
         // changes MountManeuver while the stats update of the player's own mount is
         // on the stack, and only when every required game value is available.
+        // Every early-out after the player's mount is identified records one
+        // deduplicated RIDING_CAP_SKIP line so a field report pinpoints exactly
+        // which guard held the cap back (v0.2.13 diagnostics).
         internal static void CapMountManeuverPrefix(AgentDrivenProperties __instance, DrivenProperty propertyEnum,
             ref float value)
         {
@@ -200,27 +206,60 @@ namespace FreeBattleSize
 
                 Agent mountAgent = _statsAgent;
                 if (mountAgent == null || !ReferenceEquals(mountAgent.AgentDrivenProperties, __instance)) return;
+                _writesSeen++;
                 Agent rider = mountAgent.RiderAgent;
-                if (rider == null) return;
+                if (rider == null)
+                {
+                    LogSkip("rider-null", mountAgent, 0, 0, value, value);
+                    return;
+                }
                 if (!_forcePlayerContext && !IsEligiblePlayerRiderAgent(rider)) return;
 
                 Campaign campaign = Campaign.Current;
-                if (campaign == null || campaign.Models == null) return;
+                if (campaign == null || campaign.Models == null)
+                {
+                    LogSkip("campaign-null", mountAgent, rider.Index, 0, value, value);
+                    return;
+                }
                 MissionGameModels models = MissionGameModels.Current;
-                if (models == null) return;
+                if (models == null)
+                {
+                    LogSkip("models-null", mountAgent, rider.Index, 0, value, value);
+                    return;
+                }
                 AgentStatCalculateModel model = models.AgentStatCalculateModel;
-                if (model == null) return;
+                if (model == null)
+                {
+                    LogSkip("stat-model-null", mountAgent, rider.Index, 0, value, value);
+                    return;
+                }
 
                 Equipment spawnEquipment = mountAgent.SpawnEquipment;
-                if (spawnEquipment == null) return;
+                if (spawnEquipment == null)
+                {
+                    LogSkip("spawn-equipment-null", mountAgent, rider.Index, 0, value, value);
+                    return;
+                }
                 EquipmentElement mount = spawnEquipment[(EquipmentIndex)10];
-                if (mount.Item == null) return;
+                if (mount.Item == null)
+                {
+                    LogSkip("horse-item-missing", mountAgent, rider.Index, 0, value, value);
+                    return;
+                }
                 EquipmentElement harness = spawnEquipment[(EquipmentIndex)11];
                 int groundManeuver = mount.GetModifiedMountManeuver(ref harness);
                 int effectiveRiding = model.GetEffectiveSkill(rider, DefaultSkills.Riding);
-                if (effectiveRiding <= RuntimeState.RidingCap) return;
+                if (effectiveRiding <= RuntimeState.RidingCap)
+                {
+                    LogSkip("riding-not-above-cap", mountAgent, rider.Index, effectiveRiding, value, value);
+                    return;
+                }
 
-                if (campaign.Models.CharacterDevelopmentModel == null) return;
+                if (campaign.Models.CharacterDevelopmentModel == null)
+                {
+                    LogSkip("dev-model-null", mountAgent, rider.Index, effectiveRiding, value, value);
+                    return;
+                }
                 int epicThreshold = campaign.Models.CharacterDevelopmentModel.MaxSkillRequiredForEpicPerkBonus;
                 CharacterObject character = rider.Character as CharacterObject;
                 PerkObject way = DefaultPerks.Riding.TheWayOfTheSaddle;
@@ -229,7 +268,11 @@ namespace FreeBattleSize
 
                 SkillEffect maneuverEffect = DefaultSkillEffects.HorseManeuver;
                 if (maneuverEffect == null || maneuverEffect.IncrementType != EffectIncrementType.AddFactor
-                    || maneuverEffect.BaseValue != 0f) return;
+                    || maneuverEffect.BaseValue != 0f)
+                {
+                    LogSkip("skill-effect-shape", mountAgent, rider.Index, effectiveRiding, value, value);
+                    return;
+                }
 
                 int cap = RuntimeState.RidingCap;
                 float capped = CapManeuver(value, (float)groundManeuver, effectiveRiding, cap, epicThreshold,
@@ -240,12 +283,33 @@ namespace FreeBattleSize
                     value = capped;
                     LogApplied(rider.Index, effectiveRiding, cap, groundManeuver, uncapped, capped);
                 }
+                else
+                {
+                    LogSkip("cap-no-reduction", mountAgent, rider.Index, effectiveRiding, value, value);
+                }
             }
             catch (Exception ex)
             {
                 // Diagnostics must never take the game down.
                 RuntimeState.LogException("RIDING_CAP_ERROR", ex);
             }
+        }
+
+        // Deduplicated like LogApplied: one line per unique (reason, agent, value)
+        // combination so frequent stats updates never flood runtime.log.
+        private static void LogSkip(string reason, Agent mountAgent, int riderIndex, int effectiveRiding,
+            float value, float capped)
+        {
+            string valueText = value.ToString("R", CultureInfo.InvariantCulture);
+            string key = reason + "|" + mountAgent.Index + "|" + riderIndex + "|" + effectiveRiding + "|" + valueText;
+            if (string.Equals(key, _lastSkipKey, StringComparison.Ordinal)) return;
+            _lastSkipKey = key;
+            RuntimeState.Log("RIDING_CAP_SKIP reason=" + reason
+                + " mount_index=" + mountAgent.Index.ToString(CultureInfo.InvariantCulture)
+                + " rider_index=" + riderIndex.ToString(CultureInfo.InvariantCulture)
+                + " riding_effective=" + effectiveRiding.ToString(CultureInfo.InvariantCulture)
+                + " cap=" + RuntimeState.RidingCap.ToString(CultureInfo.InvariantCulture)
+                + " value=" + valueText + " writes_seen=" + _writesSeen.ToString(CultureInfo.InvariantCulture));
         }
 
         private static void LogApplied(int agentIndex, int effectiveRiding, int cap, int groundManeuver,
