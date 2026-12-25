@@ -1,4 +1,4 @@
-# FreeBattleSize 0.2.8 native-core with in-game MCM options.
+# FreeBattleSize 0.2.9 native-core with in-game MCM options.
 # enabled=false skips the native instruction patch and the managed override.
 enabled=true
 # Requested soldiers for the player's side in a field battle.
@@ -17,3 +17,8 @@ player_riding_cap_enabled=true
 # When true, a mount is killed on the next mission tick after its rider dies or is knocked unconscious.
 # Applies to all human riders including the player. Dismounting and routing are not affected; false keeps vanilla/Yigu behaviour.
 kill_mount_on_rider_death=true
+# Agent slot budget: a mounted troop spawned with a horse costs 2 slots, any other troop costs 1 slot.
+# Range: 400..8160. Default: 4800; 3200 is a conservative safe preset. Applied to the next battle.
+max_agent_slots=4800
+# When true, initial troops are scaled proportionally and reinforcements are limited to the slot budget.
+agent_slot_budget_enabled=true

@@ -19,13 +19,15 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.8-mount-death";
+        internal const string Version = "free-battle-size/0.2.9-mount-death";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
         internal const int MaxTarget = 4000;
         internal const int ObservedNativeAgentPool = 2040;
         internal const int NativeAgentCapacity = 8160;
+        internal const int AgentSlotBudgetMin = 400;
+        internal const int AgentSlotBudgetMax = 8160;
         internal static bool Enabled;
         internal static bool Patched;
         internal static bool NativeInstalled;
@@ -48,6 +50,11 @@ namespace FreeBattleSize
         // removed dead or unconscious. Off restores the vanilla/Yigu behaviour.
         internal static bool KillMountOnRiderDeath = true;
         internal static bool MountDeathPatched;
+        // Agent slot budget: mounted troops spawned with horses cost 2 slots,
+        // foot troops (and mounted troops without horses) cost 1 slot.
+        internal static bool AgentSlotBudgetEnabled = true;
+        internal static int MaxAgentSlots = 4800;
+        internal static bool AgentSlotBudgetPatched;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -68,13 +75,16 @@ namespace FreeBattleSize
             RidingCapPatched = false;
             KillMountOnRiderDeath = true;
             MountDeathPatched = false;
+            AgentSlotBudgetEnabled = true;
+            MaxAgentSlots = 4800;
+            AgentSlotBudgetPatched = false;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True agent_slot_budget_enabled=True max_agent_slots=4800");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -144,6 +154,24 @@ namespace FreeBattleSize
                     bool parsedKillMount;
                     if (bool.TryParse(value, out parsedKillMount)) KillMountOnRiderDeath = parsedKillMount;
                 }
+                else if (key == "agent_slot_budget_enabled")
+                {
+                    bool parsedBudgetEnabled;
+                    if (bool.TryParse(value, out parsedBudgetEnabled)) AgentSlotBudgetEnabled = parsedBudgetEnabled;
+                }
+                else if (key == "max_agent_slots")
+                {
+                    int parsedMaxAgentSlots;
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsedMaxAgentSlots))
+                    {
+                        if (parsedMaxAgentSlots < AgentSlotBudgetMin || parsedMaxAgentSlots > AgentSlotBudgetMax)
+                        {
+                            Log("CONFIG_RANGE_CLAMP key=max_agent_slots requested=" + parsedMaxAgentSlots.ToString(CultureInfo.InvariantCulture)
+                                + " min=" + AgentSlotBudgetMin + " max=" + AgentSlotBudgetMax);
+                        }
+                        MaxAgentSlots = Math.Max(AgentSlotBudgetMin, Math.Min(AgentSlotBudgetMax, parsedMaxAgentSlots));
+                    }
+                }
             }
         }
 
@@ -173,7 +201,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# FreeBattleSize 0.2.8 native-core with in-game MCM options.\r\n"
+            return "# FreeBattleSize 0.2.9 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -191,7 +219,12 @@ namespace FreeBattleSize
                 + "player_riding_cap_enabled=true\r\n"
                 + "# When true, a mount is killed on the next mission tick after its rider dies or is knocked unconscious.\r\n"
                 + "# Applies to all human riders including the player. Dismounting and routing are not affected; false keeps vanilla/Yigu behaviour.\r\n"
-                + "kill_mount_on_rider_death=true\r\n";
+                + "kill_mount_on_rider_death=true\r\n"
+                + "# Agent slot budget: a mounted troop spawned with a horse costs 2 slots, any other troop costs 1 slot.\r\n"
+                + "# Range: 400..8160. Default: 4800; 3200 is a conservative safe preset. Applied to the next battle.\r\n"
+                + "max_agent_slots=4800\r\n"
+                + "# When true, initial troops are scaled proportionally and reinforcements are limited to the slot budget.\r\n"
+                + "agent_slot_budget_enabled=true\r\n";
         }
 
         // Keep the player's existing comments/formatting and replace only the requested
@@ -466,6 +499,76 @@ namespace FreeBattleSize
                 }
             }
         }
+
+        // Called by the MCM agent-slot budget toggle setter. Same persist-then-publish contract.
+        internal static bool TryApplyUiAgentSlotBudgetEnabled(bool requested, out bool applied)
+        {
+            lock (ConfigLock)
+            {
+                bool oldValue = AgentSlotBudgetEnabled;
+                string requestedText = requested ? "true" : "false";
+                string oldText = oldValue ? "true" : "false";
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldValue;
+                    Log("AGENT_SLOT_BUDGET_UI_SET_REJECTED old=" + oldText + " requested=" + requestedText
+                        + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "agent_slot_budget_enabled", requestedText);
+                    AgentSlotBudgetEnabled = requested;
+                    applied = requested;
+                    Log("AGENT_SLOT_BUDGET_UI_SET old=" + oldText + " requested=" + requestedText
+                        + " applied=" + requestedText + " persisted=true path=" + path + " next_battle=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldValue;
+                    Log("AGENT_SLOT_BUDGET_UI_SET_FAILED old=" + oldText + " requested=" + requestedText
+                        + " applied=" + oldText + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
+
+        // Called by the MCM max-agent-slots slider setter. Persist first, then publish
+        // the clamped value. A failed write leaves MaxAgentSlots unchanged.
+        internal static bool TryApplyUiMaxAgentSlots(int requested, out int applied)
+        {
+            lock (ConfigLock)
+            {
+                int oldValue = MaxAgentSlots;
+                int normalized = Math.Max(AgentSlotBudgetMin, Math.Min(AgentSlotBudgetMax, requested));
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldValue;
+                    Log("MAX_AGENT_SLOTS_UI_SET_REJECTED old=" + oldValue + " requested=" + requested
+                        + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "max_agent_slots", normalized.ToString(CultureInfo.InvariantCulture));
+                    MaxAgentSlots = normalized;
+                    applied = normalized;
+                    Log("MAX_AGENT_SLOTS_UI_SET old=" + oldValue + " requested=" + requested
+                        + " applied=" + normalized + " persisted=true path=" + path + " next_battle=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldValue;
+                    Log("MAX_AGENT_SLOTS_UI_SET_FAILED old=" + oldValue + " requested=" + requested
+                        + " applied=" + oldValue + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -646,6 +749,8 @@ namespace FreeBattleSize
                     + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
                     + " riding_cap=" + RuntimeState.RidingCap
                     + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
+                    + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
+                    + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                     + " mode=native-core-pending");
                 try
                 {
@@ -686,6 +791,9 @@ namespace FreeBattleSize
                 // Optional and independently fail-soft: if the mission callback
                 // cannot be patched, the game keeps its original mount behaviour.
                 MountDeathPatches.TryInstall(_harmony);
+                // Optional and independently fail-soft: if the spawn callback cannot
+                // be patched, the game keeps its vanilla initial spawn and reinforcement counts.
+                AgentSlotBudgetPatches.TryInstall(_harmony);
             }
             catch (Exception ex)
             {
@@ -694,6 +802,7 @@ namespace FreeBattleSize
                 RuntimeState.SkillCapPatched = false;
                 RuntimeState.RidingCapPatched = false;
                 RuntimeState.MountDeathPatched = false;
+                RuntimeState.AgentSlotBudgetPatched = false;
                 RuntimeState.LogException("PATCH_FAILED_DISABLED", ex);
             }
         }
@@ -703,7 +812,8 @@ namespace FreeBattleSize
             RuntimeState.Log("SUBMODULE_UNLOADED patched=" + RuntimeState.Patched
                 + " skill_cap_patched=" + RuntimeState.SkillCapPatched
                 + " riding_cap_patched=" + RuntimeState.RidingCapPatched
-                + " mount_death_patched=" + RuntimeState.MountDeathPatched);
+                + " mount_death_patched=" + RuntimeState.MountDeathPatched
+                + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched);
             try
             {
                 if (_harmony != null) _harmony.UnpatchAll(RuntimeState.HarmonyId);
@@ -716,7 +826,9 @@ namespace FreeBattleSize
             RuntimeState.SkillCapPatched = false;
             RuntimeState.RidingCapPatched = false;
             RuntimeState.MountDeathPatched = false;
+            RuntimeState.AgentSlotBudgetPatched = false;
             MountDeathPatches.Reset();
+            AgentSlotBudgetPatches.Reset();
             base.OnSubModuleUnloaded();
         }
 
@@ -744,7 +856,10 @@ namespace FreeBattleSize
                 + " riding_cap=" + RuntimeState.RidingCap
                 + " riding_cap_patched=" + RuntimeState.RidingCapPatched
                 + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
-                + " mount_death_patched=" + RuntimeState.MountDeathPatched);
+                + " mount_death_patched=" + RuntimeState.MountDeathPatched
+                + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
+                + " max_agent_slots=" + RuntimeState.MaxAgentSlots
+                + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched);
         }
 
         public override void OnMissionBehaviorInitialize(Mission mission)
@@ -785,13 +900,17 @@ namespace FreeBattleSize
         public override void OnBehaviorInitialize()
         {
             MountDeathPatches.Reset();
+            AgentSlotBudgetPatches.Reset();
             RuntimeState.Log("MISSION_INIT target=" + RuntimeState.Target + " siege_target=" + RuntimeState.SiegeTarget
                 + " patched=" + RuntimeState.Patched
                 + " native_installed=" + RuntimeState.NativeInstalled
                 + " native_capacity=" + RuntimeState.NativeAgentCapacity
                 + " native_patches=" + RuntimeState.NativePatchCount
                 + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
-                + " mount_death_patched=" + RuntimeState.MountDeathPatched);
+                + " mount_death_patched=" + RuntimeState.MountDeathPatched
+                + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
+                + " max_agent_slots=" + RuntimeState.MaxAgentSlots
+                + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched);
         }
 
         public override void EarlyStart()
@@ -882,8 +1001,12 @@ namespace FreeBattleSize
                 + " mount_deaths_killed=" + MountDeathPatches.KilledCount
                 + " mounts_skipped=" + MountDeathPatches.SkippedCount
                 + " mounts_pending=" + MountDeathPatches.PendingCount
+                + " agent_slot_plan_scaled=" + AgentSlotBudgetPatches.PlanScaled
+                + " reinforcements_allowed=" + AgentSlotBudgetPatches.ReinforcementsAllowed
+                + " reinforcements_blocked=" + AgentSlotBudgetPatches.ReinforcementsBlocked
                 + " " + state + " patch_kept_for_next_battle=true");
             MountDeathPatches.Reset();
+            AgentSlotBudgetPatches.Reset();
         }
 
         private bool TrySnapshot(out string snapshot, out string error)

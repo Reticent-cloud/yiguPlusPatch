@@ -7,7 +7,7 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.8 MCM settings page (field battle size plus a
+# Offline contract tests for the v0.2.9 MCM settings page (field battle size plus a
 # separate siege/defence/sally-out battle size), its config.txt persistence, the
 # player skill-cap patch contract, the player riding-maneuver cap patch contract
 # and the rider-removed mount-death patch contract.
@@ -133,7 +133,7 @@ Check ($references -contains 'TaleWorlds.CampaignSystem' -and $references -conta
 Check ($references -contains 'TaleWorlds.CampaignSystem.ViewModelCollection' -and $references -contains 'TaleWorlds.Core.ViewModelCollection') 'assembly references the view-model collections for the skill sheet and tooltip hooks'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.8-mount-death') 'runtime version is v0.2.8-mount-death'
+Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.9-mount-death') 'runtime version is v0.2.9-mount-death'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -239,7 +239,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# FreeBattleSize 0.2.8')) 'shipped config.txt header names 0.2.8'
+Check ($originalText.Contains('# FreeBattleSize 0.2.9')) 'shipped config.txt header names 0.2.9'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -506,7 +506,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.8')) 'created config is enabled with 2500 and v0.2.8 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.9')) 'created config is enabled with 2500 and v0.2.9 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1134,7 +1134,7 @@ if ([IO.File]::Exists($harmonyPath)) {
     }
 }
 
-# --- Mount death on rider removal contract (v0.2.8) ------------------------
+# --- Mount death on rider removal contract (v0.2.9) ------------------------
 $killMountField = $rt.GetField('KillMountOnRiderDeath', $static)
 $mountDeathPatchedField = $rt.GetField('MountDeathPatched', $static)
 Check ($null -ne $killMountField) 'RuntimeState.KillMountOnRiderDeath exists'
@@ -1164,7 +1164,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# FreeBattleSize 0.2.8')) 'shipped config.txt header names 0.2.8'
+Check ($originalText.Contains('# FreeBattleSize 0.2.9')) 'shipped config.txt header names 0.2.9'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1183,7 +1183,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# FreeBattleSize 0.2.8') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.8 header'
+Check ($mountDefaultText.StartsWith('# FreeBattleSize 0.2.9') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.9 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1253,10 +1253,10 @@ try {
     if ($hasKillUI) {
         $kFresh = [Activator]::CreateInstance($settingsType)
         $kFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.8'
+        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.9'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# FreeBattleSize 0.2.8') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.8 header'
+            Check ($freshMountText.StartsWith('# FreeBattleSize 0.2.9') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.9 header'
         }
     }
 } finally {
@@ -1387,6 +1387,369 @@ if ($null -ne $mountDeathType) {
         Check ($afterMountOurs.Count -eq 0) 'UnpatchAll removes the mount-death postfix from Mission.OnAgentRemoved'
     }
 }
+
+# --- Agent slot budget contract (v0.2.9) -------------------------------------
+$budgetMinField = $rt.GetField('AgentSlotBudgetMin', $static)
+$budgetMaxField = $rt.GetField('AgentSlotBudgetMax', $static)
+$maxAgentsField = $rt.GetField('MaxAgentSlots', $static)
+$budgetEnabledField = $rt.GetField('AgentSlotBudgetEnabled', $static)
+$budgetPatchedField = $rt.GetField('AgentSlotBudgetPatched', $static)
+Check ($null -ne $budgetMinField -and $null -ne $budgetMaxField) 'RuntimeState agent-slot budget range fields exist'
+Check ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField -and $null -ne $budgetPatchedField) 'RuntimeState agent-slot budget state fields exist'
+if ($null -ne $budgetMinField -and $null -ne $budgetMaxField) {
+    Check ([int]$budgetMinField.GetValue($null) -eq 400 -and [int]$budgetMaxField.GetValue($null) -eq 8160) 'agent-slot budget range is 400..8160'
+}
+$rootField.SetValue($null, $installed)
+$logField.SetValue($null, $log)
+[IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField -and $null -ne $budgetPatchedField) {
+    Check ([int]$maxAgentsField.GetValue($null) -eq 4800) 'RuntimeState.MaxAgentSlots defaults to 4800'
+    Check ([bool]$budgetEnabledField.GetValue($null)) 'RuntimeState.AgentSlotBudgetEnabled defaults to true'
+    Check (-not [bool]$budgetPatchedField.GetValue($null)) 'RuntimeState.AgentSlotBudgetPatched defaults to false before install'
+}
+
+$budgetToggleProp = $settingsType.GetProperty('AgentSlotBudgetEnabled')
+$budgetMaxProp = $settingsType.GetProperty('MaxAgentSlots')
+Check ($null -ne $budgetToggleProp -and $budgetToggleProp.PropertyType -eq [bool]) 'AgentSlotBudgetEnabled is a bool MCM property'
+Check ($null -ne $budgetMaxProp -and $budgetMaxProp.PropertyType -eq [int]) 'MaxAgentSlots is an int MCM property'
+if ($null -ne $budgetToggleProp) {
+    $bta = @($budgetToggleProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyBoolAttribute' })
+    $btg = @($budgetToggleProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+    Check ($bta.Count -eq 1) 'agent-slot budget toggle has one MCM SettingPropertyBool attribute'
+    if ($bta.Count -eq 1) {
+        Check ($bta[0].DisplayName -ceq '启用 Agent 槽位预算') 'MCM agent-slot budget toggle label'
+        Check (-not $bta[0].RequireRestart) 'MCM agent-slot budget toggle does not require a restart'
+        $bh = [string]$bta[0].HintText
+        Check ($bh.Contains('骑兵') -and $bh.Contains('步兵') -and $bh.Contains('4800') -and $bh.Contains('3200') -and $bh.Contains('config.txt') -and $bh.Contains('下一场') -and $bh.Contains('无需重启')) 'MCM agent-slot budget toggle hint states costs, defaults, persistence and restart policy'
+    }
+    Check ($btg.Count -eq 1 -and $btg[0].GroupName -ceq '性能预算' -and $btg[0].GroupOrder -eq 4) 'MCM agent-slot budget toggle group is 性能预算 order 4'
+    $nbSettings = [Activator]::CreateInstance($settingsType)
+    Check ($nbSettings.AgentSlotBudgetEnabled) 'new settings object reads runtime agent-slot budget toggle default true'
+}
+if ($null -ne $budgetMaxProp) {
+    $bma = @($budgetMaxProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyIntegerAttribute' })
+    $bmg = @($budgetMaxProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+    Check ($bma.Count -eq 1) 'max agent slots has one MCM SettingPropertyInteger attribute'
+    if ($bma.Count -eq 1) {
+        Check ($bma[0].MinValue -eq 400 -and $bma[0].MaxValue -eq 8160) 'MCM max agent slots range is 400..8160'
+        Check ($bma[0].DisplayName -ceq '最大 Agent 槽位预算') 'MCM max agent slots label'
+        Check (-not $bma[0].RequireRestart) 'MCM max agent slots does not require a restart'
+        $mh = [string]$bma[0].HintText
+        Check ($mh.Contains('4800') -and $mh.Contains('3200') -and $mh.Contains('骑兵') -and $mh.Contains('2') -and $mh.Contains('步兵') -and $mh.Contains('1') -and $mh.Contains('config.txt') -and $mh.Contains('下一场') -and $mh.Contains('无需重启')) 'MCM max agent slots hint states default, preset, costs, persistence and restart policy'
+    }
+    Check ($bmg.Count -eq 1 -and $bmg[0].GroupName -ceq '性能预算' -and $bmg[0].GroupOrder -eq 4) 'MCM max agent slots group is 性能预算 order 4'
+    $nbSettings2 = [Activator]::CreateInstance($settingsType)
+    Check ($nbSettings2.MaxAgentSlots -eq 4800) 'new settings object reads runtime max agent slots default 4800'
+}
+
+if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
+    Check ($originalText.Contains('# FreeBattleSize 0.2.9')) 'shipped config.txt header names 0.2.9'
+    Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
+    Invoke-LoadConfig
+    Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
+    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.9 config preserves earlier defaults'
+
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=9999'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([int]$maxAgentsField.GetValue($null) -eq 8160) 'max_agent_slots above range clamps to 8160 on load'
+    Check ((Get-LogText $log).Contains('CONFIG_RANGE_CLAMP key=max_agent_slots requested=9999 min=400 max=8160')) 'max_agent_slots clamp log names key and bounds'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=1'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([int]$maxAgentsField.GetValue($null) -eq 400) 'max_agent_slots below range clamps to 400 on load'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=not-a-number'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([int]$maxAgentsField.GetValue($null) -eq 4800) 'invalid max_agent_slots falls back to default 4800'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace("max_agent_slots=4800`r`n", ''), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([int]$maxAgentsField.GetValue($null) -eq 4800) 'missing max_agent_slots keeps default 4800'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('agent_slot_budget_enabled=true', 'agent_slot_budget_enabled=false'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check (-not [bool]$budgetEnabledField.GetValue($null)) 'agent_slot_budget_enabled=false disables the feature'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('agent_slot_budget_enabled=true', 'agent_slot_budget_enabled=maybe'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([bool]$budgetEnabledField.GetValue($null)) 'invalid agent_slot_budget_enabled falls back to true'
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
+    Check ($budgetDefaultText.StartsWith('# FreeBattleSize 0.2.9') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.9 header'
+}
+
+$setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
+$setBudgetMax = $rt.GetMethod('TryApplyUiMaxAgentSlots', $static)
+Check ($null -ne $setBudgetToggle) 'TryApplyUiAgentSlotBudgetEnabled(bool, out bool) exists'
+Check ($null -ne $setBudgetMax) 'TryApplyUiMaxAgentSlots(int, out int) exists'
+$budgetUiReady = ($null -ne $budgetToggleProp -and $null -ne $budgetMaxProp -and $null -ne $setBudgetToggle -and $null -ne $setBudgetMax -and $null -ne $maxAgentsField -and $null -ne $budgetEnabledField)
+if ($budgetUiReady) {
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $bs = [Activator]::CreateInstance($settingsType)
+    $budgetToggleProp.SetValue($bs, $false)
+    $budgetOffText = $originalText.Replace('agent_slot_budget_enabled=true', 'agent_slot_budget_enabled=false')
+    Check ((-not $budgetToggleProp.GetValue($bs)) -and (-not [bool]$budgetEnabledField.GetValue($null))) 'UI agent-slot toggle publishes false to runtime'
+    Check ((Read-Text $cfg) -ceq $budgetOffText) 'UI agent-slot toggle off changes only its own value and preserves comments/line endings'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after agent-slot toggle success'
+    Check ((Get-LogText $log).Contains('AGENT_SLOT_BUDGET_UI_SET old=true requested=false applied=false persisted=true path=' + $cfg + ' next_battle=true')) 'agent-slot toggle success log records old/new/persisted/path/next_battle'
+    Check (-not [bool]$budgetEnabledField.GetValue($null)) 'runtime agent-slot toggle reflects UI false'
+    $bs2 = [Activator]::CreateInstance($settingsType)
+    Check (-not $bs2.AgentSlotBudgetEnabled) 'new settings object reads updated runtime agent-slot toggle'
+    $budgetToggleProp.SetValue($bs, $true)
+    Check (([bool]$budgetToggleProp.GetValue($bs)) -and [bool]$budgetEnabledField.GetValue($null) -and (Read-Text $cfg) -ceq $originalText) 'agent-slot toggle back to true restores shipped config bytes'
+
+    $bs.MaxAgentSlots = 6000
+    $budget6000Text = $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=6000')
+    Check (($budgetMaxProp.GetValue($bs) -eq 6000) -and ([int]$maxAgentsField.GetValue($null) -eq 6000)) 'UI max agent slots publishes 6000 to runtime'
+    Check ((Read-Text $cfg) -ceq $budget6000Text) 'max agent slots UI changes only its own value and preserves comments/line endings'
+    Check ((Get-LogText $log).Contains('MAX_AGENT_SLOTS_UI_SET old=4800 requested=6000 applied=6000 persisted=true path=' + $cfg + ' next_battle=true')) 'max agent slots success log records old/new/persisted/path/next_battle'
+    $bs.TargetBattleSize = 1800
+    Check ((Read-Text $cfg) -ceq $budget6000Text.Replace('target_battle_size=2000', 'target_battle_size=1800')) 'target edit preserves max_agent_slots=6000'
+    $bs.TargetBattleSize = 2000
+    $bs.MaxAgentSlots = 99999
+    Check (([int]$maxAgentsField.GetValue($null) -eq 8160) -and ((Read-Text $cfg).Contains('max_agent_slots=8160'))) 'max agent slots UI clamps above range to 8160 before persisting'
+    $bs.MaxAgentSlots = 1
+    Check (([int]$maxAgentsField.GetValue($null) -eq 400) -and ((Read-Text $cfg).Contains('max_agent_slots=400'))) 'max agent slots UI clamps below range to 400 before persisting'
+    $bs.MaxAgentSlots = 4800
+    Check (((Read-Text $cfg) -ceq $originalText) -and ([int]$maxAgentsField.GetValue($null) -eq 4800)) 'max agent slots back to 4800 restores shipped config bytes'
+
+    # Missing keys are appended once with lowercase values.
+    [IO.File]::WriteAllText($cfg, "enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $bMissing = [Activator]::CreateInstance($settingsType)
+    $bMissing.MaxAgentSlots = 5000
+    Check ((Read-Text $cfg) -ceq "enabled=true`r`nmax_agent_slots=5000`r`n") 'missing max_agent_slots key is appended once'
+    $bMissing.AgentSlotBudgetEnabled = $false
+    Check ((Read-Text $cfg) -ceq "enabled=true`r`nmax_agent_slots=5000`r`nagent_slot_budget_enabled=false`r`n") 'missing agent_slot_budget_enabled key is appended once with lowercase false'
+
+    # A failed write keeps both the bound value and the live runtime value.
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $lock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $bFail = [Activator]::CreateInstance($settingsType)
+        $bFail.AgentSlotBudgetEnabled = $false
+        $bFail.MaxAgentSlots = 5000
+        Check (([bool]$budgetToggleProp.GetValue($bFail)) -and [bool]$budgetEnabledField.GetValue($null)) 'failed agent-slot toggle write leaves toggle/runtime true'
+        Check (([int]$budgetMaxProp.GetValue($bFail) -eq 4800) -and ([int]$maxAgentsField.GetValue($null) -eq 4800)) 'failed max agent slots write leaves value/runtime 4800'
+    } finally {
+        $lock.Dispose()
+    }
+    Check ((Read-Text $cfg) -ceq $originalText) 'failed agent-slot writes leave existing config bytes unchanged'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after failed agent-slot writes'
+    Check ((Get-LogText $log).Contains('AGENT_SLOT_BUDGET_UI_SET_FAILED old=true requested=false applied=true persisted=false error=')) 'agent-slot toggle failure log keeps old value and marks persisted=false'
+    Check ((Get-LogText $log).Contains('MAX_AGENT_SLOTS_UI_SET_FAILED old=4800 requested=5000 applied=4800 persisted=false error=')) 'max agent slots failure log keeps old value and marks persisted=false'
+
+    # Missing module root is rejected before any disk access.
+    $beforeBudgetReject = Read-Text $cfg
+    $rootField.SetValue($null, '')
+    try {
+        $bReject = [Activator]::CreateInstance($settingsType)
+        $bReject.AgentSlotBudgetEnabled = $false
+        $bReject.MaxAgentSlots = 5000
+        Check (([bool]$budgetToggleProp.GetValue($bReject)) -and [bool]$budgetEnabledField.GetValue($null)) 'unavailable module root leaves agent-slot toggle true'
+        Check (([int]$budgetMaxProp.GetValue($bReject) -eq 4800) -and ([int]$maxAgentsField.GetValue($null) -eq 4800)) 'unavailable module root leaves max agent slots at 4800'
+    } finally {
+        $rootField.SetValue($null, $installed)
+    }
+    Check ((Read-Text $cfg) -ceq $beforeBudgetReject) 'rejected agent-slot writes leave config bytes unchanged'
+    Check ((Get-LogText $log).Contains('AGENT_SLOT_BUDGET_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root agent-slot toggle is logged as rejected'
+    Check ((Get-LogText $log).Contains('MAX_AGENT_SLOTS_UI_SET_REJECTED old=4800 requested=5000 reason=module-root-unavailable')) 'unavailable module root max agent slots is logged as rejected'
+
+    # First save without config.txt ships the v0.2.9 defaults.
+    $freshBudget = Join-Path $testRoot 'fresh-agent-slot-budget'
+    [void][IO.Directory]::CreateDirectory($freshBudget)
+    $freshBudgetCfg = Join-Path $freshBudget 'config.txt'
+    $rootField.SetValue($null, $freshBudget)
+    $logField.SetValue($null, (Join-Path $freshBudget 'logs\runtime.log'))
+    try {
+        $bFresh = [Activator]::CreateInstance($settingsType)
+        $bFresh.TargetBattleSize = 2500
+        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.9'
+        if ([IO.File]::Exists($freshBudgetCfg)) {
+            $bFreshText = Read-Text $freshBudgetCfg
+            Check ($bFreshText.StartsWith('# FreeBattleSize 0.2.9') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.9 header'
+        }
+    } finally {
+        $rootField.SetValue($null, $installed)
+        $logField.SetValue($null, $log)
+        [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+        Invoke-LoadConfig
+    }
+
+    $reconcileBudget = $settingsType.GetMethod('ReconcileAgentSlotBudgetFromRuntime', $instance)
+    Check ($null -ne $reconcileBudget) 'ReconcileAgentSlotBudgetFromRuntime(bool,int) exists'
+    if ($null -ne $reconcileBudget) {
+        $bRec = [Activator]::CreateInstance($settingsType)
+        $bRecBefore = Read-Text $cfg
+        [void]$reconcileBudget.Invoke($bRec, [object[]]@($false, 6000))
+        Check ((-not [bool]$budgetToggleProp.GetValue($bRec)) -and ([int]$budgetMaxProp.GetValue($bRec) -eq 6000) -and [bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800 -and (Read-Text $cfg) -ceq $bRecBefore) 'ReconcileAgentSlotBudgetFromRuntime updates only the settings object without disk/runtime writes'
+        [void]$reconcileBudget.Invoke($bRec, [object[]]@($true, 4800))
+        Check (([bool]$budgetToggleProp.GetValue($bRec)) -and ([int]$budgetMaxProp.GetValue($bRec) -eq 4800) -and (Read-Text $cfg) -ceq $bRecBefore) 'ReconcileAgentSlotBudgetFromRuntime restores the settings object without disk writes'
+    }
+} elseif ($null -eq $setBudgetToggle -or $null -eq $setBudgetMax) {
+    Write-Host 'SKIP agent-slot UI contract because new runtime/settings members are absent in this build'
+}
+
+# --- Pure agent-slot budget planner helpers ---------------------------------
+$budgetType = $asm.GetType('FreeBattleSize.AgentSlotBudgetPatches', $false)
+Check ($null -ne $budgetType) 'AgentSlotBudgetPatches type exists in the built assembly'
+if ($null -ne $budgetType) {
+    $slotCost = $budgetType.GetMethod('ComputeSlotCost', $static)
+    $prefixCosts = $budgetType.GetMethod('BuildPrefixCosts', $static)
+    $planCounts = $budgetType.GetMethod('PlanInitialCounts', $static)
+    $maxAffordable = $budgetType.GetMethod('FindMaxAffordableCount', $static)
+    Check ($null -ne $slotCost) 'ComputeSlotCost(bool,bool) exists'
+    Check ($null -ne $prefixCosts) 'BuildPrefixCosts(bool[]) exists'
+    Check ($null -ne $planCounts) 'PlanInitialCounts(int[],int[][],int) exists'
+    Check ($null -ne $maxAffordable) 'FindMaxAffordableCount(int[],int) exists'
+    if ($null -ne $slotCost) {
+        $costCases = @(
+            @($true, $true, 2, 'mounted troop spawned with horse costs 2'),
+            @($true, $false, 1, 'mounted troop spawned without horse costs 1'),
+            @($false, $true, 1, 'foot troop never gets a horse slot'),
+            @($false, $false, 1, 'foot troop without horse costs 1')
+        )
+        foreach ($cc in $costCases) {
+            $got = [int]$slotCost.Invoke($null, [object[]]@([bool]$cc[0], [bool]$cc[1]))
+            Check ($got -eq [int]$cc[2]) ('ComputeSlotCost: ' + $cc[3])
+        }
+    }
+    if ($null -ne $prefixCosts) {
+        $mounted = [bool[]]@($true, $false, $true, $true)
+        $pre = [int[]]$prefixCosts.Invoke($null, [object[]]@(,$mounted))
+        Check (($pre.Length -eq 5) -and ($pre[0] -eq 0) -and ($pre[1] -eq 2) -and ($pre[2] -eq 3) -and ($pre[3] -eq 5) -and ($pre[4] -eq 7)) 'BuildPrefixCosts turns mount flags into cumulative slot costs'
+        $emptyPre = [int[]]$prefixCosts.Invoke($null, [object[]]@(,[bool[]]@()))
+        Check (($emptyPre.Length -eq 1) -and $emptyPre[0] -eq 0) 'BuildPrefixCosts returns [0] for an empty list'
+    }
+    if ($null -ne $maxAffordable) {
+        $pre = [int[]]@(0, 2, 3, 5, 7)
+        $affCases = @(@(-1, 0), @(0, 0), @(1, 0), @(2, 1), @(3, 2), @(4, 2), @(5, 3), @(6, 3), @(7, 4), @(100, 4))
+        foreach ($ac in $affCases) {
+            $got = [int]$maxAffordable.Invoke($null, [object[]]@($pre, [int]$ac[0]))
+            Check ($got -eq [int]$ac[1]) ('FindMaxAffordableCount with remaining ' + $ac[0] + ' returns ' + $ac[1])
+        }
+    }
+    if ($null -ne $planCounts) {
+        $prefixCache = @{}
+        $makePrefixes = {
+            param([bool[]]$First, [bool[]]$Second)
+            $pair = [int[][]]::new(2)
+            $pair[0] = [int[]]$prefixCosts.Invoke($null, [object[]]@(,$First))
+            $pair[1] = [int[]]$prefixCosts.Invoke($null, [object[]]@(,$Second))
+            return ,$pair
+        }
+        $foot800 = [bool[]]::new(800)
+        $cav800 = [bool[]]::new(800)
+        for ($i = 0; $i -lt 800; $i++) { $cav800[$i] = $true }
+        $pre800Foot = [int[][]]::new(2)
+        $pre800Foot[0] = [int[]]$prefixCosts.Invoke($null, [object[]]@(,$foot800))
+        $pre800Foot[1] = [int[]]$prefixCosts.Invoke($null, [object[]]@(,$foot800))
+        $got = [int[]]$planCounts.Invoke($null, [object[]]@([int[]]@(800, 800), $pre800Foot, [int]4800))
+        Check (($got[0] -eq 800) -and ($got[1] -eq 800)) 'PlanInitialCounts leaves 800v800 cavalry (cost 3200) unchanged within 4800'
+
+        $cav2000 = [bool[]]::new(2000)
+        for ($i = 0; $i -lt 2000; $i++) { $cav2000[$i] = $true }
+        $preCav2000 = [int[][]]::new(2)
+        $preCav2000[0] = [int[]]$prefixCosts.Invoke($null, [object[]]@(,$cav2000))
+        $preCav2000[1] = [int[]]$prefixCosts.Invoke($null, [object[]]@(,$cav2000))
+        $got = [int[]]$planCounts.Invoke($null, [object[]]@([int[]]@(2000, 2000), $preCav2000, [int]4800))
+        Check (($got[0] -eq 1200) -and ($got[1] -eq 1200)) 'PlanInitialCounts scales 2000v2000 cavalry to 1200v1200 (4800 slots)'
+        $gotLow = [int[]]$planCounts.Invoke($null, [object[]]@([int[]]@(2000, 2000), $preCav2000, [int]3200))
+        Check (($gotLow[0] -eq 800) -and ($gotLow[1] -eq 800)) 'PlanInitialCounts scales 2000v2000 cavalry to 800v800 at the 3200 safe preset'
+        $gotHigh = [int[]]$planCounts.Invoke($null, [object[]]@([int[]]@(2000, 2000), $preCav2000, [int]8160))
+        Check (($gotHigh[0] -eq 2000) -and ($gotHigh[1] -eq 2000)) 'PlanInitialCounts leaves 2000v2000 cavalry unchanged at budget 8160'
+
+        $preMixed = [int[][]]::new(2)
+        $preMixed[0] = [int[]]@(0, 2, 3, 5)
+        $preMixed[1] = [int[]]@(0, 0)
+        $got = [int[]]$planCounts.Invoke($null, [object[]]@([int[]]@(3, 0), $preMixed, [int]4))
+        Check (($got[0] -eq 2) -and ($got[1] -eq 0)) 'PlanInitialCounts uses cumulative costs for mixed mounted/foot formations'
+        $preAsym = [int[][]]::new(2)
+        $preAsym[0] = [int[]]@(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+        $preAsym[1] = [int[]]@(0, 1, 2, 3, 4, 5)
+        $got = [int[]]$planCounts.Invoke($null, [object[]]@([int[]]@(10, 5), $preAsym, [int]10))
+        Check (($got[0] -eq 7) -and ($got[1] -eq 3)) 'PlanInitialCounts floors each side proportionally (10:5 at budget 10 becomes 7:3)'
+        $preZero = [int[][]]::new(2)
+        $preZero[0] = [int[]]@(0, 2, 3, 5, 7, 9, 11)
+        $preZero[1] = [int[]]@(0, 2, 3, 5, 7, 9, 11)
+        $gotZero = [int[]]$planCounts.Invoke($null, [object[]]@([int[]]@(5, 5), $preZero, [int]0))
+        Check (($gotZero[0] -eq 0) -and ($gotZero[1] -eq 0)) 'PlanInitialCounts with zero budget produces zero initial troops'
+        $preAsym2 = [int[][]]::new(2)
+        $preAsym2[0] = [int[]]@(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42)
+        $preAsym2[1] = [int[]]@(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65)
+        $gotAsym = [int[]]$planCounts.Invoke($null, [object[]]@([int[]]@(20, 50), $preAsym2, [int]40))
+        $costAsym = $preAsym2[0][$gotAsym[0]] + $preAsym2[1][$gotAsym[1]]
+        Check (($costAsym -le 40) -and ($gotAsym[0] -lt 20) -and ($gotAsym[1] -lt 50)) 'PlanInitialCounts asymmetric sides stay within budget'
+    }
+}
+
+# --- Reflection and real Harmony contract for SpawnTroops prefix ------------
+$budgetPrefix = $null
+if ($null -ne $budgetType) {
+    $budgetPrefix = $budgetType.GetMethod('SpawnTroopsPrefix', $static)
+    $budgetInstall = $budgetType.GetMethod('TryInstall', $static)
+    $budgetReset = $budgetType.GetMethod('Reset', $static)
+    Check ($null -ne $budgetPrefix) 'SpawnTroopsPrefix exists'
+    Check ($null -ne $budgetInstall) 'AgentSlotBudgetPatches.TryInstall(Harmony) exists'
+    Check ($null -ne $budgetReset) 'AgentSlotBudgetPatches.Reset() exists'
+    $slotContextType = $mbAsm.GetType('TaleWorlds.MountAndBlade.MissionBattleSideSpawnContext', $true)
+    $spawnTarget = $null
+    if ($null -ne $slotContextType) { $spawnTarget = $slotContextType.GetMethod('SpawnTroops', $instance) }
+    Check ($null -ne $spawnTarget -and @($spawnTarget.GetParameters()).Count -eq 2) 'MissionBattleSideSpawnContext.SpawnTroops(int,bool) exists'
+    if ($null -ne $spawnTarget) {
+        $sp = @($spawnTarget.GetParameters())
+        Check ($sp[0].Name -ceq 'number' -and $sp[1].Name -ceq 'isReinforcement') 'SpawnTroops parameter names match the Harmony prefix'
+    }
+    if ($null -ne $budgetPrefix) {
+        $bp = @($budgetPrefix.GetParameters())
+        Check ($bp.Count -eq 3 -and $bp[0].ParameterType -eq $slotContextType -and $bp[1].ParameterType.IsByRef -and $bp[1].ParameterType.GetElementType() -eq [int] -and $bp[2].ParameterType -eq [bool]) 'SpawnTroopsPrefix consumes context, ref number, isReinforcement'
+    }
+    if ($null -ne $budgetInstall -and $null -ne $spawnTarget -and $null -ne $budgetPrefix) {
+        $budgetId = 'freebattlesize.offline-agent-slot-budget-contract'
+        $budgetHarmony = [Activator]::CreateInstance($harmonyType, [object[]]@($budgetId))
+        $bSavedEnabled = [bool](Get-Field 'Enabled')
+        $bSavedPatched = $false
+        if ($null -ne $budgetPatchedField) { $bSavedPatched = [bool]$budgetPatchedField.GetValue($null) }
+        try {
+            Set-Field 'Enabled' $true
+            $bi = [bool]$budgetInstall.Invoke($null, [object[]]@($budgetHarmony))
+            Check ($bi -and [bool]$budgetPatchedField.GetValue($null)) 'TryInstall reports success and marks AgentSlotBudgetPatched'
+            $budgetLog = Get-LogText $log
+            Check ($budgetLog.Contains('AGENT_BUDGET_PATCH_OK harmony=' + $budgetId + ' target=MissionBattleSideSpawnContext.SpawnTroops prefix=SpawnTroopsPrefix')) 'AGENT_BUDGET_PATCH_OK records harmony and target'
+            $budgetInfo = $getPatchInfo.Invoke($null, [object[]]@($spawnTarget))
+            $ourPrefixes = @()
+            if ($null -ne $budgetInfo) { $ourPrefixes = @($budgetInfo.Prefixes | Where-Object { $_.owner -ceq $budgetId -and $_.PatchMethod -ceq $budgetPrefix }) }
+            Check ($ourPrefixes.Count -eq 1) 'Harmony reports exactly one installed FreeBattleSize prefix on MissionBattleSideSpawnContext.SpawnTroops'
+            try {
+                $bpArgs = [object[]]@($null, [int]7, $false)
+                [void]$budgetPrefix.Invoke($null, $bpArgs)
+                $idlePatched = [bool]$budgetPatchedField.GetValue($null)
+                Check (([int]$bpArgs[1] -eq 7) -and $idlePatched -and -not (Get-LogText $log).Contains('AGENT_BUDGET_ERROR')) 'installed SpawnTroopsPrefix is inert for a null context and never logs AGENT_BUDGET_ERROR'
+            } catch {
+                Check $false 'installed SpawnTroopsPrefix is inert for a null context and never logs AGENT_BUDGET_ERROR' $_.Exception.Message
+            }
+            if ($null -ne $budgetReset) {
+                try { [void]$budgetReset.Invoke($null, @()); $resetOk = $true } catch { $resetOk = $false }
+                Check $resetOk 'AgentSlotBudgetPatches.Reset is callable'
+                $scaledProp = $budgetType.GetProperty('PlanScaled', $static)
+                $allowedProp = $budgetType.GetProperty('ReinforcementsAllowed', $static)
+                $blockedProp = $budgetType.GetProperty('ReinforcementsBlocked', $static)
+                Check ($null -ne $scaledProp -and [bool]$scaledProp.GetValue($null) -eq $false) 'Reset leaves PlanScaled false'
+                Check ($null -ne $allowedProp -and [int]$allowedProp.GetValue($null) -eq 0) 'Reset leaves ReinforcementsAllowed zero'
+                Check ($null -ne $blockedProp -and [int]$blockedProp.GetValue($null) -eq 0) 'Reset leaves ReinforcementsBlocked zero'
+            }
+        } finally {
+            try { $budgetHarmony.UnpatchAll($budgetId) } catch { }
+            if ($null -ne $budgetReset) { try { [void]$budgetReset.Invoke($null, @()) } catch { } }
+            Set-Field 'Enabled' $bSavedEnabled
+            if ($null -ne $budgetPatchedField) { $budgetPatchedField.SetValue($null, $bSavedPatched) }
+        }
+        $afterBudgetInfo = $getPatchInfo.Invoke($null, [object[]]@($spawnTarget))
+        $afterBudgetOurs = @()
+        if ($null -ne $afterBudgetInfo) { $afterBudgetOurs = @($afterBudgetInfo.Prefixes | Where-Object { $_.owner -ceq $budgetId }) }
+        Check ($afterBudgetOurs.Count -eq 0) 'UnpatchAll removes the agent-slot budget prefix from SpawnTroops'
+    }
+}
+
 
 Write-Host ("RESULT passed=" + $script:Passed + " failed=" + $script:Failed + " testRoot=" + $testRoot)
 if ($script:Failed -gt 0) { exit 1 }

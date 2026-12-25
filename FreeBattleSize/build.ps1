@@ -60,6 +60,7 @@ $cscArgs += (Join-Path $PSScriptRoot 'src\FbsMcmSettings.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\SkillCapPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\RidingCapPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\MountDeathPatches.cs')
+$cscArgs += (Join-Path $PSScriptRoot 'src\AgentSlotBudgetPatches.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 

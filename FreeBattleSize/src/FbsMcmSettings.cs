@@ -18,6 +18,8 @@ namespace FreeBattleSize
         private bool _playerRidingCapEnabled = RuntimeState.RidingCapEnabled;
         private int _playerRidingCap = RuntimeState.RidingCap;
         private bool _killMountOnRiderDeath = RuntimeState.KillMountOnRiderDeath;
+        private bool _agentSlotBudgetEnabled = RuntimeState.AgentSlotBudgetEnabled;
+        private int _maxAgentSlots = RuntimeState.MaxAgentSlots;
 
         public override string Id { get { return "FreeBattleSize"; } }
         public override string DisplayName { get { return "FreeBattleSize 战场人数"; } }
@@ -141,6 +143,45 @@ namespace FreeBattleSize
             }
         }
 
+        [SettingPropertyBool("启用 Agent 槽位预算", Order = 0, RequireRestart = false,
+            HintText = "开启后按 Agent 槽位预算控制战场人数：骑兵（骑手加坐骑）每个占 2 个槽位，步兵每个占 1 个槽位，开局按比例缩放双方人数并在战斗中限制援军。默认预算 4800，保守安全档 3200。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
+        [SettingPropertyGroup("性能预算", GroupOrder = 4)]
+        public bool AgentSlotBudgetEnabled
+        {
+            get { return _agentSlotBudgetEnabled; }
+            set
+            {
+                bool oldValue = _agentSlotBudgetEnabled;
+                bool applied;
+                RuntimeState.TryApplyUiAgentSlotBudgetEnabled(value, out applied);
+                _agentSlotBudgetEnabled = applied;
+                if (_agentSlotBudgetEnabled != oldValue || _agentSlotBudgetEnabled != value)
+                {
+                    OnPropertyChanged("AgentSlotBudgetEnabled");
+                }
+            }
+        }
+
+        [SettingPropertyInteger("最大 Agent 槽位预算", RuntimeState.AgentSlotBudgetMin, RuntimeState.AgentSlotBudgetMax, "0",
+            Order = 1, RequireRestart = false,
+            HintText = "每场战斗允许占用的最大 Agent 槽位预算，范围 400–8160，默认 4800；3200 为保守安全档。骑兵每个占 2 个槽位（骑手加坐骑），步兵每个占 1 个槽位。修改会写回本模组的 config.txt，并在下一场战斗生效，无需重启游戏。")]
+        [SettingPropertyGroup("性能预算", GroupOrder = 4)]
+        public int MaxAgentSlots
+        {
+            get { return _maxAgentSlots; }
+            set
+            {
+                int oldValue = _maxAgentSlots;
+                int applied;
+                RuntimeState.TryApplyUiMaxAgentSlots(value, out applied);
+                _maxAgentSlots = applied;
+                if (_maxAgentSlots != oldValue || _maxAgentSlots != value)
+                {
+                    OnPropertyChanged("MaxAgentSlots");
+                }
+            }
+        }
+
         internal void ReconcileFromRuntime(int target, int siegeTarget)
         {
             if (_targetBattleSize != target)
@@ -186,6 +227,20 @@ namespace FreeBattleSize
                 OnPropertyChanged("KillMountOnRiderDeath");
             }
         }
+
+        internal void ReconcileAgentSlotBudgetFromRuntime(bool enabled, int maxSlots)
+        {
+            if (_agentSlotBudgetEnabled != enabled)
+            {
+                _agentSlotBudgetEnabled = enabled;
+                OnPropertyChanged("AgentSlotBudgetEnabled");
+            }
+            if (_maxAgentSlots != maxSlots)
+            {
+                _maxAgentSlots = maxSlots;
+                OnPropertyChanged("MaxAgentSlots");
+            }
+        }
     }
 
     internal static class McmOptionHost
@@ -210,6 +265,8 @@ namespace FreeBattleSize
                     + " riding_cap=" + RuntimeState.RidingCap
                     + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
                     + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
+                    + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
+                    + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
@@ -217,12 +274,15 @@ namespace FreeBattleSize
             settings.ReconcilePlayerSkillCapFromRuntime(RuntimeState.SkillCapEnabled);
             settings.ReconcileRidingCapFromRuntime(RuntimeState.RidingCapEnabled, RuntimeState.RidingCap);
             settings.ReconcileKillMountOnRiderDeathFromRuntime(RuntimeState.KillMountOnRiderDeath);
+            settings.ReconcileAgentSlotBudgetFromRuntime(RuntimeState.AgentSlotBudgetEnabled, RuntimeState.MaxAgentSlots);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
                 + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap=" + RuntimeState.SkillCapEnabled
                 + " riding_cap=" + RuntimeState.RidingCap
                 + " riding_cap_enabled=" + RuntimeState.RidingCapEnabled
                 + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
+                + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
+                + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                 + " format=" + settings.FormatType);
         }
     }
