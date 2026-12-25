@@ -74,8 +74,8 @@ namespace FreeBattleSize
             if (hero == null) return "hero-null";
             if (hero.CharacterObject == null) return "character-null";
             if (hero == Hero.MainHero) return "main-hero";
-            if (hero.IsDead || !hero.IsAlive) return "not-alive";
-            if (!hero.IsActive) return "not-active";
+            if (hero.IsDead) return "not-alive";
+            if (hero.IsDisabled) return "disabled";
             if (hero.IsPrisoner) return "prisoner";
             if (hero.IsFugitive) return "fugitive";
             return "";
@@ -322,18 +322,24 @@ namespace FreeBattleSize
         private static XmlNode BuildNode()
         {
             XmlDocument document = new XmlDocument();
+            // Event contract copied from every vanilla clickable button that carries
+            // a hover hint (280 prefabs use this exact combination): the button must
+            // set DoNotPassEventsToChildren so children cannot swallow the click, and
+            // the HintWidget must be disabled so it never participates in input
+            // routing while still receiving hover for the tooltip.
             document.LoadXml(
-                "<ButtonWidget Id=\"FbsRemoteTalkButton\" WidthSizePolicy=\"Fixed\" HeightSizePolicy=\"Fixed\""
+                "<ButtonWidget Id=\"FbsRemoteTalkButton\" DoNotPassEventsToChildren=\"true\""
+                + " WidthSizePolicy=\"Fixed\" HeightSizePolicy=\"Fixed\""
                 + " SuggestedWidth=\"170\" SuggestedHeight=\"44\" HorizontalAlignment=\"Center\""
                 + " VerticalAlignment=\"Center\" MarginTop=\"8\" Brush=\"Popup.Done.Button.NineGrid\""
                 + " UpdateChildrenStates=\"true\" Command.Click=\"ExecuteFbsRemoteTalk\""
                 + " IsVisible=\"@FbsRemoteTalkVisible\" IsEnabled=\"@FbsRemoteTalkEnabled\">"
                 + "<Children>"
-                + "<TextWidget WidthSizePolicy=\"StretchToParent\" HeightSizePolicy=\"StretchToParent\""
-                + " Brush=\"Popup.Button.Text\" Text=\"@FbsRemoteTalkText\" />"
                 + "<HintWidget DataSource=\"{FbsRemoteTalkHint}\" WidthSizePolicy=\"StretchToParent\""
                 + " HeightSizePolicy=\"StretchToParent\" Command.HoverBegin=\"ExecuteBeginHint\""
-                + " Command.HoverEnd=\"ExecuteEndHint\" />"
+                + " Command.HoverEnd=\"ExecuteEndHint\" IsEnabled=\"false\" />"
+                + "<TextWidget WidthSizePolicy=\"StretchToParent\" HeightSizePolicy=\"StretchToParent\""
+                + " Brush=\"Popup.Button.Text\" Text=\"@FbsRemoteTalkText\" />"
                 + "</Children>"
                 + "</ButtonWidget>");
             return document.DocumentElement;
@@ -406,7 +412,7 @@ namespace FreeBattleSize
             {
                 hintText = "飞鸽传书：关闭百科后与该人物远程对话。";
             }
-            else if (ineligible == "not-alive" || ineligible == "not-active")
+            else if (ineligible == "not-alive" || ineligible == "disabled")
             {
                 hintText = "对方已不在人世，无法接收飞鸽传书。";
             }
@@ -424,6 +430,11 @@ namespace FreeBattleSize
         [DataSourceMethod]
         public void ExecuteFbsRemoteTalk()
         {
+            // Logged before any validation so a missing line in runtime.log proves
+            // the click never reached the handler (input routing), not that the
+            // request was rejected.
+            RuntimeState.Log("REMOTE_TALK_CLICK " + RemoteTalk.DescribeHero(_hero)
+                + " enabled=" + (RuntimeState.EncyclopediaRemoteTalkEnabled ? "true" : "false"));
             RemoteTalk.RequestTalk(_hero, "encyclopedia-hero-page");
         }
     }
