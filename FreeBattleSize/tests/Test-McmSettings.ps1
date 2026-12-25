@@ -7,7 +7,7 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.14 MCM settings page (field battle size plus a
+# Offline contract tests for the v0.2.15 MCM settings page (field battle size plus a
 # separate siege/defence/sally-out battle size), its config.txt persistence, the
 # player skill-cap patch contract, the player riding-maneuver cap patch contract
 # and the rider-removed mount-death patch contract.
@@ -146,7 +146,7 @@ Check ($references -contains 'Bannerlord.UIExtenderEx') 'assembly references Ban
 Check ($references -contains 'SandBox.View' -and $references -contains 'TaleWorlds.ScreenSystem') 'assembly references SandBox.View and TaleWorlds.ScreenSystem for the map-conversation guard'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.14-riding-skill-cap') 'runtime version is yigupluspatch/0.2.14-riding-skill-cap'
+Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.15-clan-recall-all') 'runtime version is yigupluspatch/0.2.15-clan-recall-all'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -252,7 +252,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# yiguPlusPatch 0.2.14')) 'shipped config.txt header names 0.2.14'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.15')) 'shipped config.txt header names 0.2.15'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -519,7 +519,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.14')) 'created config is enabled with 2500 and v0.2.14 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.15')) 'created config is enabled with 2500 and v0.2.15 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1028,7 +1028,7 @@ if ([IO.File]::Exists($harmonyPath)) {
             Check ([Math]::Abs([double]$zeroFactor - 136.08) -lt 0.001) 'a non-positive maneuver factor is rejected and leaves maneuver unchanged'
         }
 
-        # --- Riding skill hard cap, the v0.2.14 primary mechanism -------------
+        # --- Riding skill hard cap, the v0.2.15 primary mechanism -------------
         $clampRiding = $ridingType.GetMethod('ClampRiding', $static)
         Check ($null -ne $clampRiding) 'RidingCapPatches.ClampRiding pure helper exists'
         if ($null -ne $clampRiding) {
@@ -1218,7 +1218,7 @@ if ([IO.File]::Exists($harmonyPath)) {
     }
 }
 
-# --- Mount death on rider removal contract (v0.2.14) ------------------------
+# --- Mount death on rider removal contract (v0.2.15) ------------------------
 $killMountField = $rt.GetField('KillMountOnRiderDeath', $static)
 $mountDeathPatchedField = $rt.GetField('MountDeathPatched', $static)
 Check ($null -ne $killMountField) 'RuntimeState.KillMountOnRiderDeath exists'
@@ -1248,7 +1248,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# yiguPlusPatch 0.2.14')) 'shipped config.txt header names 0.2.14'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.15')) 'shipped config.txt header names 0.2.15'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1267,7 +1267,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.14') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.14 header'
+Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.15') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.15 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1337,10 +1337,10 @@ try {
     if ($hasKillUI) {
         $kFresh = [Activator]::CreateInstance($settingsType)
         $kFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.14'
+        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.15'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.14') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.14 header'
+            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.15') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.15 header'
         }
     }
 } finally {
@@ -1472,7 +1472,7 @@ if ($null -ne $mountDeathType) {
     }
 }
 
-# --- Agent slot budget contract (v0.2.14) -------------------------------------
+# --- Agent slot budget contract (v0.2.15) -------------------------------------
 $budgetMinField = $rt.GetField('AgentSlotBudgetMin', $static)
 $budgetMaxField = $rt.GetField('AgentSlotBudgetMax', $static)
 $maxAgentsField = $rt.GetField('MaxAgentSlots', $static)
@@ -1528,11 +1528,11 @@ if ($null -ne $budgetMaxProp) {
 }
 
 if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
-    Check ($originalText.Contains('# yiguPlusPatch 0.2.14')) 'shipped config.txt header names 0.2.14'
+    Check ($originalText.Contains('# yiguPlusPatch 0.2.15')) 'shipped config.txt header names 0.2.15'
     Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
     Invoke-LoadConfig
     Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
-    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.14 config preserves earlier defaults'
+    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.15 config preserves earlier defaults'
 
     [IO.File]::WriteAllText($cfg, $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=9999'), [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
@@ -1556,7 +1556,7 @@ if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.14') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.14 header'
+    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.15') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.15 header'
 }
 
 $setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
@@ -1638,7 +1638,7 @@ if ($budgetUiReady) {
     Check ((Get-LogText $log).Contains('AGENT_SLOT_BUDGET_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root agent-slot toggle is logged as rejected'
     Check ((Get-LogText $log).Contains('MAX_AGENT_SLOTS_UI_SET_REJECTED old=4800 requested=5000 reason=module-root-unavailable')) 'unavailable module root max agent slots is logged as rejected'
 
-    # First save without config.txt ships the v0.2.14 defaults.
+    # First save without config.txt ships the v0.2.15 defaults.
     $freshBudget = Join-Path $testRoot 'fresh-agent-slot-budget'
     [void][IO.Directory]::CreateDirectory($freshBudget)
     $freshBudgetCfg = Join-Path $freshBudget 'config.txt'
@@ -1647,10 +1647,10 @@ if ($budgetUiReady) {
     try {
         $bFresh = [Activator]::CreateInstance($settingsType)
         $bFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.14'
+        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.15'
         if ([IO.File]::Exists($freshBudgetCfg)) {
             $bFreshText = Read-Text $freshBudgetCfg
-            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.14') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.14 header'
+            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.15') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.15 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -1835,7 +1835,7 @@ if ($null -ne $budgetType) {
 }
 
 
-# --- Flying-pigeon letter remote-talk contract (v0.2.14) --------------------------
+# --- Flying-pigeon letter remote-talk contract (v0.2.15) --------------------------
 $remoteField = $rt.GetField('EncyclopediaRemoteTalkEnabled', $static)
 Check ($null -ne $remoteField) 'RuntimeState.EncyclopediaRemoteTalkEnabled exists'
 $rootField.SetValue($null, $installed)
@@ -1859,7 +1859,7 @@ if ($null -ne $remoteField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $remoteDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.14') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.14 header'
+    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.15') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.15 header'
 }
 
 $remoteProp = $settingsType.GetProperty('EncyclopediaRemoteTalkEnabled')
@@ -1935,7 +1935,7 @@ if ($remoteUiReady) {
     Check ((Read-Text $cfg) -ceq $beforeRemoteReject) 'rejected remote-talk write leaves config bytes unchanged'
     Check ((Get-LogText $log).Contains('REMOTE_TALK_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root remote-talk toggle is logged as rejected'
 
-    # First save without config.txt ships the v0.2.14 defaults.
+    # First save without config.txt ships the v0.2.15 defaults.
     $freshRemote = Join-Path $testRoot 'fresh-remote-talk'
     [void][IO.Directory]::CreateDirectory($freshRemote)
     $freshRemoteCfg = Join-Path $freshRemote 'config.txt'
@@ -1944,10 +1944,10 @@ if ($remoteUiReady) {
     try {
         $rFresh = [Activator]::CreateInstance($settingsType)
         $rFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.14'
+        Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.15'
         if ([IO.File]::Exists($freshRemoteCfg)) {
             $rFreshText = Read-Text $freshRemoteCfg
-            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.14') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.14 header'
+            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.15') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.15 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2095,6 +2095,200 @@ if ([IO.File]::Exists($uiExtenderPath)) {
                     Check ($missingBindings.Count -eq 0) 'every binding in the button XML has a mixin DataSource property'
                 }
             }
+        }
+    }
+}
+
+
+# --- One-click clan recall contract (v0.2.15) -------------------------------
+$recallField = $rt.GetField('ClanRecallAllEnabled', $static)
+Check ($null -ne $recallField) 'RuntimeState.ClanRecallAllEnabled exists'
+$rootField.SetValue($null, $installed)
+$logField.SetValue($null, $log)
+[IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+if ($null -ne $recallField) {
+    Check ([bool]$recallField.GetValue($null)) 'RuntimeState.ClanRecallAllEnabled defaults to true'
+    Check ($originalText.Contains('clan_recall_all_enabled=true')) 'shipped config.txt contains clan_recall_all_enabled=true'
+
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('clan_recall_all_enabled=true', 'clan_recall_all_enabled=false'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check (-not [bool]$recallField.GetValue($null)) 'config clan_recall_all_enabled=false disables the feature'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('clan_recall_all_enabled=true', 'clan_recall_all_enabled=maybe'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([bool]$recallField.GetValue($null)) 'invalid clan_recall_all_enabled falls back to true'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace("clan_recall_all_enabled=true`r`n", ''), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([bool]$recallField.GetValue($null)) 'missing clan_recall_all_enabled keeps the default true'
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $recallDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
+    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.15') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.15 header'
+}
+
+$recallProp = $settingsType.GetProperty('ClanRecallAllEnabled')
+Check ($null -ne $recallProp -and $recallProp.PropertyType -eq [bool]) 'ClanRecallAllEnabled is a bool MCM property'
+if ($null -ne $recallProp) {
+    $recallAttr = @($recallProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyBoolAttribute' })
+    $recallGroupAttr = @($recallProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+    Check ($recallAttr.Count -eq 1) 'recall-all toggle has one MCM SettingPropertyBool attribute'
+    if ($recallAttr.Count -eq 1) {
+        Check ($recallAttr[0].DisplayName -ceq '一键召回家族成员与同伴') 'MCM recall-all toggle label'
+        Check (-not $recallAttr[0].RequireRestart) 'MCM recall-all toggle does not require a restart'
+        $raHint = [string]$recallAttr[0].HintText
+        Check ($raHint.Contains('召回') -and $raHint.Contains('家族') -and $raHint.Contains('同伴') -and $raHint.Contains('config.txt') -and $raHint.Contains('无需重启')) 'MCM recall-all toggle hint states the feature, scope, persistence and restart policy'
+    }
+    Check ($recallGroupAttr.Count -eq 1 -and $recallGroupAttr[0].GroupName -ceq '家族管理' -and $recallGroupAttr[0].GroupOrder -eq 6) 'MCM recall-all property group is 家族管理 order 6'
+    $recallNew = [Activator]::CreateInstance($settingsType)
+    Check ($recallNew.ClanRecallAllEnabled) 'new settings object reads runtime recall-all default true'
+}
+
+$setRecallAll = $rt.GetMethod('TryApplyUiClanRecallAllEnabled', $static)
+Check ($null -ne $setRecallAll) 'TryApplyUiClanRecallAllEnabled(bool, out bool) exists'
+$recallUiReady = ($null -ne $recallProp -and $null -ne $setRecallAll -and $null -ne $recallField)
+if ($recallUiReady) {
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $ra1 = [Activator]::CreateInstance($settingsType)
+    $recallProp.SetValue($ra1, $false)
+    Check ((-not $recallProp.GetValue($ra1)) -and (-not [bool]$recallField.GetValue($null))) 'UI recall-all toggle publishes false to runtime'
+    Check ((Read-Text $cfg) -ceq $originalText.Replace('clan_recall_all_enabled=true', 'clan_recall_all_enabled=false')) 'UI recall-all toggle off changes only its own value and preserves comments/line endings'
+    Check ((Get-LogText $log).Contains('CLAN_RECALL_UI_SET old=true requested=false applied=false persisted=true path=' + $cfg + ' next_use=true')) 'recall-all toggle success log records old/new/persisted/path/next_use'
+    $recallProp.SetValue($ra1, $true)
+    Check (([bool]$recallProp.GetValue($ra1)) -and [bool]$recallField.GetValue($null) -and (Read-Text $cfg) -ceq $originalText) 'recall-all toggle back to true restores shipped config bytes'
+
+    [IO.File]::WriteAllText($cfg, "enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $raMissing = [Activator]::CreateInstance($settingsType)
+    $raMissing.ClanRecallAllEnabled = $false
+    Check ((Read-Text $cfg) -ceq "enabled=true`r`nclan_recall_all_enabled=false`r`n") 'missing clan_recall_all_enabled key is appended once with lowercase false'
+
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $raLock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $raFail = [Activator]::CreateInstance($settingsType)
+        $raFail.ClanRecallAllEnabled = $false
+        Check (([bool]$recallProp.GetValue($raFail)) -and [bool]$recallField.GetValue($null)) 'failed recall-all write leaves toggle/runtime true'
+    } finally {
+        $raLock.Dispose()
+    }
+    Check ((Read-Text $cfg) -ceq $originalText) 'failed recall-all write leaves existing config bytes unchanged'
+    Check ((Get-LogText $log).Contains('CLAN_RECALL_UI_SET_FAILED old=true requested=false applied=true persisted=false error=')) 'recall-all toggle failure log keeps old value and marks persisted=false'
+
+    $beforeRecallReject = Read-Text $cfg
+    $rootField.SetValue($null, '')
+    try {
+        $raReject = [Activator]::CreateInstance($settingsType)
+        $raReject.ClanRecallAllEnabled = $false
+        Check (([bool]$recallProp.GetValue($raReject)) -and [bool]$recallField.GetValue($null)) 'unavailable module root leaves recall-all toggle true'
+    } finally {
+        $rootField.SetValue($null, $installed)
+    }
+    Check ((Read-Text $cfg) -ceq $beforeRecallReject) 'rejected recall-all write leaves config bytes unchanged'
+    Check ((Get-LogText $log).Contains('CLAN_RECALL_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root recall-all toggle is logged as rejected'
+
+    $freshRecall = Join-Path $testRoot 'fresh-clan-recall'
+    [void][IO.Directory]::CreateDirectory($freshRecall)
+    $freshRecallCfg = Join-Path $freshRecall 'config.txt'
+    $rootField.SetValue($null, $freshRecall)
+    $logField.SetValue($null, (Join-Path $freshRecall 'logs\runtime.log'))
+    try {
+        $raFresh = [Activator]::CreateInstance($settingsType)
+        $raFresh.TargetBattleSize = 2500
+        Check ([IO.File]::Exists($freshRecallCfg)) 'first save without config.txt creates config.txt for v0.2.15'
+        if ([IO.File]::Exists($freshRecallCfg)) {
+            $raFreshText = Read-Text $freshRecallCfg
+            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.15') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.15 header'
+        }
+    } finally {
+        $rootField.SetValue($null, $installed)
+        $logField.SetValue($null, $log)
+        [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+        Invoke-LoadConfig
+    }
+
+    $reconcileRecall = $settingsType.GetMethod('ReconcileClanRecallAllFromRuntime', $instance)
+    Check ($null -ne $reconcileRecall) 'ReconcileClanRecallAllFromRuntime(bool) exists'
+    if ($null -ne $reconcileRecall) {
+        $raRec = [Activator]::CreateInstance($settingsType)
+        $raRecBefore = Read-Text $cfg
+        [void]$reconcileRecall.Invoke($raRec, [object[]]@($false))
+        Check ((-not [bool]$recallProp.GetValue($raRec)) -and [bool]$recallField.GetValue($null) -and (Read-Text $cfg) -ceq $raRecBefore) 'ReconcileClanRecallAllFromRuntime updates only the settings object without disk/runtime writes'
+    }
+}
+
+# --- Recall-all controller and UI contract ----------------------------------
+$recallLogicType = $asm.GetType('FreeBattleSize.ClanRecall', $false)
+Check ($null -ne $recallLogicType) 'ClanRecall type exists in the built assembly'
+if ($null -ne $recallLogicType) {
+    $classifyMethod = $recallLogicType.GetMethod('ClassifyHero', $static)
+    $featureMethod = $recallLogicType.GetMethod('IsFeatureUsable', $static)
+    $collectMethod = $recallLogicType.GetMethod('CollectRecallable', $static)
+    $recallAllMethod = $recallLogicType.GetMethod('RecallAll', $static)
+    Check ($null -ne $classifyMethod -and $null -ne $featureMethod) 'ClassifyHero/IsFeatureUsable exist'
+    Check ($null -ne $collectMethod -and $null -ne $recallAllMethod) 'CollectRecallable/RecallAll exist'
+    if ($null -ne $classifyMethod) {
+        Check (([string]$classifyMethod.Invoke($null, [object[]]@($null, $null, $null))) -ceq 'hero-null') 'ClassifyHero(null) rejects with hero-null'
+    }
+    if ($null -ne $featureMethod) {
+        Check (-not [bool]$featureMethod.Invoke($null, @())) 'IsFeatureUsable is false outside a campaign'
+    }
+    if ($null -ne $collectMethod) {
+        $recallCampAsm = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.CampaignSystem' } | Select-Object -First 1
+        if ($null -eq $recallCampAsm) { $recallCampAsm = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.CampaignSystem.dll')) }
+        $recallHeroType = $recallCampAsm.GetType('TaleWorlds.CampaignSystem.Hero', $true)
+        $heroListType = [Type]::GetType('System.Collections.Generic.List`1').MakeGenericType($recallHeroType)
+        $heroList = [Activator]::CreateInstance($heroListType)
+        try {
+            $collected = [int]$collectMethod.Invoke($null, [object[]]@(,$heroList))
+            Check ($collected -eq 0) 'CollectRecallable collects nothing outside a campaign and never throws'
+        } catch {
+            Check $false 'CollectRecallable collects nothing outside a campaign and never throws' $_.Exception.Message
+        }
+        try {
+            $recalledNone = [int]$recallAllMethod.Invoke($null, [object[]]@(,$heroList))
+            Check ($recalledNone -eq 0) 'RecallAll on an empty list is a no-op and never throws'
+        } catch {
+            Check $false 'RecallAll on an empty list is a no-op and never throws' $_.Exception.Message
+        }
+    }
+}
+
+$recallUiType = $asm.GetType('FreeBattleSize.FbsClanMembersRecallPrefabExtension', $false)
+$recallMixinType = $asm.GetType('FreeBattleSize.FbsClanMembersRecallMixin', $false)
+Check ($null -ne $recallUiType) 'FbsClanMembersRecallPrefabExtension type exists'
+Check ($null -ne $recallMixinType) 'FbsClanMembersRecallMixin type exists'
+if ($null -ne $recallMixinType) {
+    $rmAttr = @($recallMixinType.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'ViewModelMixinAttribute' })
+    Check ($rmAttr.Count -eq 1 -and $rmAttr[0].RefreshMethodName -ceq 'RefreshValues') 'recall mixin refreshes on ClanMembersVM.RefreshValues'
+    $rmProps = @($recallMixinType.GetProperties($instance) | Where-Object {
+        @($_.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'DataSourceProperty' }).Count -gt 0
+    } | ForEach-Object { $_.Name })
+    Check ($rmProps -contains 'FbsRecallAllVisible' -and $rmProps -contains 'FbsRecallAllText' -and $rmProps -contains 'FbsRecallAllHint') 'recall mixin exposes the three Fbs-prefixed DataSource properties'
+    $rmMethods = @($recallMixinType.GetMethods($instance) | Where-Object {
+        @($_.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'DataSourceMethodAttribute' }).Count -gt 0
+    })
+    Check ($rmMethods.Count -eq 1 -and $rmMethods[0].Name -ceq 'ExecuteFbsRecallAll') 'recall mixin exposes ExecuteFbsRecallAll as the only DataSourceMethod'
+}
+if ($null -ne $recallUiType) {
+    $ruAttrs = @($recallUiType.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'PrefabExtensionAttribute' })
+    Check ($ruAttrs.Count -eq 1 -and $ruAttrs[0].Movie -ceq 'ClanMembers' -and ([string]$ruAttrs[0].XPath).Contains('SortButtons')) 'recall prefab extension targets the ClanMembers movie anchored on the sort row'
+    $ruInstance = [Activator]::CreateInstance($recallUiType)
+    $ruTypeProp = $recallUiType.GetProperty('Type')
+    Check ($null -ne $ruTypeProp -and [string]$ruTypeProp.GetValue($ruInstance) -ceq 'Prepend') 'recall prefab insert type is Prepend'
+    $ruContent = $recallUiType.GetMethod('GetPrefabExtension', $instance)
+    if ($null -ne $ruContent) {
+        $ruNode = $ruContent.Invoke($ruInstance, @())
+        Check ($null -ne $ruNode -and $ruNode.Name -ceq 'ButtonWidget' -and $ruNode.GetAttribute('Id') -ceq 'FbsRecallAllButton') 'recall prefab content is one ButtonWidget with id FbsRecallAllButton'
+        if ($null -ne $ruNode) {
+            Check ($ruNode.GetAttribute('Command.Click') -ceq 'ExecuteFbsRecallAll') 'recall button click binds ExecuteFbsRecallAll'
+            Check ($ruNode.GetAttribute('IsVisible') -ceq '@FbsRecallAllVisible') 'recall button visibility binds the mixin property'
+            Check ($ruNode.GetAttribute('DoNotPassEventsToChildren') -ceq 'true') 'recall button sets DoNotPassEventsToChildren so children cannot swallow the click'
+            $ruHint = $ruNode.SelectSingleNode('.//HintWidget')
+            $ruText = $ruNode.SelectSingleNode('.//TextWidget')
+            Check ($null -ne $ruHint -and $ruHint.GetAttribute('DataSource') -ceq '{FbsRecallAllHint}' -and $ruHint.GetAttribute('IsEnabled') -ceq 'false') 'recall hint binds FbsRecallAllHint and never blocks input'
+            Check ($null -ne $ruText -and $ruText.GetAttribute('Text') -ceq '@FbsRecallAllText') 'recall button label binds FbsRecallAllText'
         }
     }
 }

@@ -1,4 +1,4 @@
-# yiguPlusPatch 0.2.14 native-core with in-game MCM options.
+# yiguPlusPatch 0.2.15 native-core with in-game MCM options.
 # enabled=false skips the native instruction patch and the managed override.
 enabled=true
 # Requested soldiers for the player's side in a field battle.
@@ -26,3 +26,7 @@ agent_slot_budget_enabled=true
 # conversation with that hero from the campaign map. Only living, non-prisoner heroes other
 # than the player can receive it. The button hides when disabled; no restart needed.
 encyclopedia_remote_talk_enabled=true
+# Recall-all: show a recall button on the clan members page that recalls every currently
+# recallable family member and companion to the main party in one confirmation (the vanilla
+# per-hero recall rules apply per hero). Hidden when disabled; no restart needed.
+clan_recall_all_enabled=true

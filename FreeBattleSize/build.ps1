@@ -34,10 +34,15 @@ $sandboxBin = Join-Path $GameDir 'Modules\SandBox\bin\Win64_Shipping_Client'
 $nativeBin = Join-Path $GameDir 'Modules\Native\bin\Win64_Shipping_Client'
 $uiExtender = Join-Path $GameDir 'Modules\Bannerlord.UIExtenderEx\bin\Win64_Shipping_Client\Bannerlord.UIExtenderEx.dll'
 $netstandard = Join-Path (Split-Path -Parent $Csc) 'netstandard.dll'
+$netstandardDir = Split-Path -Parent $Csc
+# InquiryData's optional Func<(bool, string)> parameters surface ValueTuple in
+# metadata; the old csc needs an explicit System.ValueTuple reference.
+$valuetuple = Join-Path $netstandardDir 'System.ValueTuple.dll'
 $outDll = Join-Path $binOut 'FreeBattleSize.dll'
 $cscArgs = @(
     '/nologo', '/target:library', '/platform:x64', '/optimize+', '/debug-', "/out:$outDll",
     "/reference:$netstandard",
+    "/reference:$valuetuple",
     '/codepage:65001'
 )
 foreach ($ref in @(
@@ -70,6 +75,7 @@ $cscArgs += (Join-Path $PSScriptRoot 'src\RidingCapPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\MountDeathPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\AgentSlotBudgetPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\RemoteTalk.cs')
+$cscArgs += (Join-Path $PSScriptRoot 'src\ClanRecall.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 

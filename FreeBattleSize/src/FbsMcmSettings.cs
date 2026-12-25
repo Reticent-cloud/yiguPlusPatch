@@ -21,6 +21,7 @@ namespace FreeBattleSize
         private bool _agentSlotBudgetEnabled = RuntimeState.AgentSlotBudgetEnabled;
         private int _maxAgentSlots = RuntimeState.MaxAgentSlots;
         private bool _encyclopediaRemoteTalkEnabled = RuntimeState.EncyclopediaRemoteTalkEnabled;
+        private bool _clanRecallAllEnabled = RuntimeState.ClanRecallAllEnabled;
 
         public override string Id { get { return "yiguPlusPatch"; } }
         public override string DisplayName { get { return "yiguPlusPatch 衣谷增强补丁"; } }
@@ -202,6 +203,25 @@ namespace FreeBattleSize
             }
         }
 
+        [SettingPropertyBool("一键召回家族成员与同伴", Order = 0, RequireRestart = false,
+            HintText = "开启后，在家族界面的成员页显示“一键召回成员”按钮，一次确认即可把所有当前可召回的家族成员与同伴召回到主部队（等同逐个点击各自的召回按钮，带队/被俘/出征/执行任务/正在赶路的成员自动跳过）。关闭后按钮隐藏。修改会写回本模组的 config.txt，无需重启游戏。")]
+        [SettingPropertyGroup("家族管理", GroupOrder = 6)]
+        public bool ClanRecallAllEnabled
+        {
+            get { return _clanRecallAllEnabled; }
+            set
+            {
+                bool oldValue = _clanRecallAllEnabled;
+                bool applied;
+                RuntimeState.TryApplyUiClanRecallAllEnabled(value, out applied);
+                _clanRecallAllEnabled = applied;
+                if (_clanRecallAllEnabled != oldValue || _clanRecallAllEnabled != value)
+                {
+                    OnPropertyChanged("ClanRecallAllEnabled");
+                }
+            }
+        }
+
         internal void ReconcileFromRuntime(int target, int siegeTarget)
         {
             if (_targetBattleSize != target)
@@ -270,6 +290,15 @@ namespace FreeBattleSize
                 OnPropertyChanged("EncyclopediaRemoteTalkEnabled");
             }
         }
+
+        internal void ReconcileClanRecallAllFromRuntime(bool enabled)
+        {
+            if (_clanRecallAllEnabled != enabled)
+            {
+                _clanRecallAllEnabled = enabled;
+                OnPropertyChanged("ClanRecallAllEnabled");
+            }
+        }
     }
 
     internal static class McmOptionHost
@@ -297,6 +326,7 @@ namespace FreeBattleSize
                     + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
                     + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                     + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
+                    + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
@@ -306,6 +336,7 @@ namespace FreeBattleSize
             settings.ReconcileKillMountOnRiderDeathFromRuntime(RuntimeState.KillMountOnRiderDeath);
             settings.ReconcileAgentSlotBudgetFromRuntime(RuntimeState.AgentSlotBudgetEnabled, RuntimeState.MaxAgentSlots);
             settings.ReconcileEncyclopediaRemoteTalkFromRuntime(RuntimeState.EncyclopediaRemoteTalkEnabled);
+            settings.ReconcileClanRecallAllFromRuntime(RuntimeState.ClanRecallAllEnabled);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
                 + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap=" + RuntimeState.SkillCapEnabled
@@ -315,6 +346,7 @@ namespace FreeBattleSize
                 + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
                 + " max_agent_slots=" + RuntimeState.MaxAgentSlots
                 + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
+                + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
                 + " format=" + settings.FormatType);
         }
     }
