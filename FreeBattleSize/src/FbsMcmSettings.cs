@@ -20,6 +20,7 @@ namespace FreeBattleSize
         private bool _killMountOnRiderDeath = RuntimeState.KillMountOnRiderDeath;
         private bool _agentSlotBudgetEnabled = RuntimeState.AgentSlotBudgetEnabled;
         private int _maxAgentSlots = RuntimeState.MaxAgentSlots;
+        private bool _encyclopediaRemoteTalkEnabled = RuntimeState.EncyclopediaRemoteTalkEnabled;
 
         public override string Id { get { return "FreeBattleSize"; } }
         public override string DisplayName { get { return "FreeBattleSize 战场人数"; } }
@@ -182,6 +183,25 @@ namespace FreeBattleSize
             }
         }
 
+        [SettingPropertyBool("飞鸽传书远程对话", Order = 0, RequireRestart = false,
+            HintText = "开启后，在百科全书的人物页面显示“飞鸽传书”按钮，点击即可关闭百科并与该人物远程对话。只有在世、未被俘且不是玩家本人的英雄可以接收；对话在地图界面安全时自动打开，若状态不合适会自动取消并记录日志。关闭后按钮隐藏。修改会写回本模组的 config.txt，无需重启游戏。")]
+        [SettingPropertyGroup("飞鸽传书", GroupOrder = 5)]
+        public bool EncyclopediaRemoteTalkEnabled
+        {
+            get { return _encyclopediaRemoteTalkEnabled; }
+            set
+            {
+                bool oldValue = _encyclopediaRemoteTalkEnabled;
+                bool applied;
+                RuntimeState.TryApplyUiEncyclopediaRemoteTalkEnabled(value, out applied);
+                _encyclopediaRemoteTalkEnabled = applied;
+                if (_encyclopediaRemoteTalkEnabled != oldValue || _encyclopediaRemoteTalkEnabled != value)
+                {
+                    OnPropertyChanged("EncyclopediaRemoteTalkEnabled");
+                }
+            }
+        }
+
         internal void ReconcileFromRuntime(int target, int siegeTarget)
         {
             if (_targetBattleSize != target)
@@ -241,6 +261,15 @@ namespace FreeBattleSize
                 OnPropertyChanged("MaxAgentSlots");
             }
         }
+
+        internal void ReconcileEncyclopediaRemoteTalkFromRuntime(bool enabled)
+        {
+            if (_encyclopediaRemoteTalkEnabled != enabled)
+            {
+                _encyclopediaRemoteTalkEnabled = enabled;
+                OnPropertyChanged("EncyclopediaRemoteTalkEnabled");
+            }
+        }
     }
 
     internal static class McmOptionHost
@@ -267,6 +296,7 @@ namespace FreeBattleSize
                     + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
                     + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
                     + " max_agent_slots=" + RuntimeState.MaxAgentSlots
+                    + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
@@ -275,6 +305,7 @@ namespace FreeBattleSize
             settings.ReconcileRidingCapFromRuntime(RuntimeState.RidingCapEnabled, RuntimeState.RidingCap);
             settings.ReconcileKillMountOnRiderDeathFromRuntime(RuntimeState.KillMountOnRiderDeath);
             settings.ReconcileAgentSlotBudgetFromRuntime(RuntimeState.AgentSlotBudgetEnabled, RuntimeState.MaxAgentSlots);
+            settings.ReconcileEncyclopediaRemoteTalkFromRuntime(RuntimeState.EncyclopediaRemoteTalkEnabled);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
                 + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap=" + RuntimeState.SkillCapEnabled
@@ -283,6 +314,7 @@ namespace FreeBattleSize
                 + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
                 + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
                 + " max_agent_slots=" + RuntimeState.MaxAgentSlots
+                + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                 + " format=" + settings.FormatType);
         }
     }

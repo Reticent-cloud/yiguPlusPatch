@@ -30,6 +30,9 @@ if ($versionText -notmatch '^v\d+(\.\d+){1,3}$' -or
 $gameBin = Join-Path $GameDir 'bin\Win64_Shipping_Client'
 $harmony = Join-Path $GameDir 'Modules\Bannerlord.Harmony\bin\Win64_Shipping_Client\0Harmony.dll'
 $mcm = Join-Path $GameDir 'Modules\Bannerlord.MBOptionScreen\bin\Win64_Shipping_Client\MCMv5.dll'
+$sandboxBin = Join-Path $GameDir 'Modules\SandBox\bin\Win64_Shipping_Client'
+$nativeBin = Join-Path $GameDir 'Modules\Native\bin\Win64_Shipping_Client'
+$uiExtender = Join-Path $GameDir 'Modules\Bannerlord.UIExtenderEx\bin\Win64_Shipping_Client\Bannerlord.UIExtenderEx.dll'
 $netstandard = Join-Path (Split-Path -Parent $Csc) 'netstandard.dll'
 $outDll = Join-Path $binOut 'FreeBattleSize.dll'
 $cscArgs = @(
@@ -40,6 +43,7 @@ $cscArgs = @(
 foreach ($ref in @(
     $harmony,
     $mcm,
+    $uiExtender,
     (Join-Path $gameBin 'TaleWorlds.MountAndBlade.dll'),
     (Join-Path $gameBin 'TaleWorlds.Core.dll'),
     (Join-Path $gameBin 'TaleWorlds.SaveSystem.dll'),
@@ -50,7 +54,11 @@ foreach ($ref in @(
     (Join-Path $gameBin 'TaleWorlds.ObjectSystem.dll'),
     (Join-Path $gameBin 'TaleWorlds.Library.dll'),
     (Join-Path $gameBin 'TaleWorlds.DotNet.dll'),
-    (Join-Path $gameBin 'TaleWorlds.Engine.dll')
+    (Join-Path $gameBin 'TaleWorlds.Engine.dll'),
+    (Join-Path $gameBin 'TaleWorlds.ScreenSystem.dll'),
+    (Join-Path $gameBin 'TaleWorlds.GauntletUI.PrefabSystem.dll'),
+    (Join-Path $nativeBin 'TaleWorlds.MountAndBlade.View.dll'),
+    (Join-Path $sandboxBin 'SandBox.View.dll')
 )) {
     if (-not (Test-Path -LiteralPath $ref)) { throw "Missing reference: $ref" }
     $cscArgs += "/reference:$ref"
@@ -61,6 +69,7 @@ $cscArgs += (Join-Path $PSScriptRoot 'src\SkillCapPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\RidingCapPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\MountDeathPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\AgentSlotBudgetPatches.cs')
+$cscArgs += (Join-Path $PSScriptRoot 'src\RemoteTalk.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 

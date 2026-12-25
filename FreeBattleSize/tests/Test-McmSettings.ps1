@@ -7,7 +7,7 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.10 MCM settings page (field battle size plus a
+# Offline contract tests for the v0.2.11 MCM settings page (field battle size plus a
 # separate siege/defence/sally-out battle size), its config.txt persistence, the
 # player skill-cap patch contract, the player riding-maneuver cap patch contract
 # and the rider-removed mount-death patch contract.
@@ -61,13 +61,24 @@ $script:GameBinProbe = (Resolve-Path -LiteralPath $GameBinDir).Path
 Check ($PSVersionTable.PSEdition -eq 'Desktop') 'offline suite runs on .NET Framework (Harmony host requirement)'
 
 # The game assemblies (CampaignSystem, Core, ObjectSystem, Localization...) are
-# resolved from the game bin when the skill-cap patch type is inspected.
+# resolved from the game bin when the skill-cap patch type is inspected. The
+# remote-talk UI types additionally resolve SandBox.View, TaleWorlds.MountAndBlade.View
+# and Bannerlord.UIExtenderEx from their module bin directories.
+$script:ResolveDirs = @(
+    $script:GameBinProbe,
+    (Join-Path $gameRoot 'Modules\Native\bin\Win64_Shipping_Client'),
+    (Join-Path $gameRoot 'Modules\SandBox\bin\Win64_Shipping_Client'),
+    (Join-Path $gameRoot 'Modules\Bannerlord.UIExtenderEx\bin\Win64_Shipping_Client'),
+    (Join-Path $gameRoot 'Modules\Bannerlord.Harmony\bin\Win64_Shipping_Client')
+)
 $resolveHandler = [ResolveEventHandler] {
     param($sender, $eventArgs)
     try {
         $shortName = ([Reflection.AssemblyName]::new($eventArgs.Name)).Name + '.dll'
-        $probe = Join-Path $script:GameBinProbe $shortName
-        if ([IO.File]::Exists($probe)) { return [Reflection.Assembly]::LoadFrom($probe) }
+        foreach ($dir in $script:ResolveDirs) {
+            $probe = Join-Path $dir $shortName
+            if ([IO.File]::Exists($probe)) { return [Reflection.Assembly]::LoadFrom($probe) }
+        }
     } catch { }
     return $null
 }
@@ -131,9 +142,11 @@ $references = @($asm.GetReferencedAssemblies() | ForEach-Object { $_.Name })
 Check ($references -contains 'MCMv5') 'assembly references MCMv5'
 Check ($references -contains 'TaleWorlds.CampaignSystem' -and $references -contains 'TaleWorlds.Localization') 'assembly references campaign and localization for the skill model patch'
 Check ($references -contains 'TaleWorlds.CampaignSystem.ViewModelCollection' -and $references -contains 'TaleWorlds.Core.ViewModelCollection') 'assembly references the view-model collections for the skill sheet and tooltip hooks'
+Check ($references -contains 'Bannerlord.UIExtenderEx') 'assembly references Bannerlord.UIExtenderEx for the remote-talk encyclopedia UI'
+Check ($references -contains 'SandBox.View' -and $references -contains 'TaleWorlds.ScreenSystem') 'assembly references SandBox.View and TaleWorlds.ScreenSystem for the map-conversation guard'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.10-riding-cap') 'runtime version is v0.2.10-riding-cap'
+Check ((Get-Field 'Version') -ceq 'free-battle-size/0.2.11-remote-talk') 'runtime version is v0.2.11-remote-talk'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -239,7 +252,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# FreeBattleSize 0.2.10')) 'shipped config.txt header names 0.2.10'
+Check ($originalText.Contains('# FreeBattleSize 0.2.11')) 'shipped config.txt header names 0.2.11'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -506,7 +519,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.10')) 'created config is enabled with 2500 and v0.2.10 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# FreeBattleSize 0.2.11')) 'created config is enabled with 2500 and v0.2.11 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1178,7 +1191,7 @@ if ([IO.File]::Exists($harmonyPath)) {
     }
 }
 
-# --- Mount death on rider removal contract (v0.2.10) ------------------------
+# --- Mount death on rider removal contract (v0.2.11) ------------------------
 $killMountField = $rt.GetField('KillMountOnRiderDeath', $static)
 $mountDeathPatchedField = $rt.GetField('MountDeathPatched', $static)
 Check ($null -ne $killMountField) 'RuntimeState.KillMountOnRiderDeath exists'
@@ -1208,7 +1221,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# FreeBattleSize 0.2.10')) 'shipped config.txt header names 0.2.10'
+Check ($originalText.Contains('# FreeBattleSize 0.2.11')) 'shipped config.txt header names 0.2.11'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1227,7 +1240,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# FreeBattleSize 0.2.10') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.10 header'
+Check ($mountDefaultText.StartsWith('# FreeBattleSize 0.2.11') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.11 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1297,10 +1310,10 @@ try {
     if ($hasKillUI) {
         $kFresh = [Activator]::CreateInstance($settingsType)
         $kFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.10'
+        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.11'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# FreeBattleSize 0.2.10') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.10 header'
+            Check ($freshMountText.StartsWith('# FreeBattleSize 0.2.11') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.11 header'
         }
     }
 } finally {
@@ -1432,7 +1445,7 @@ if ($null -ne $mountDeathType) {
     }
 }
 
-# --- Agent slot budget contract (v0.2.10) -------------------------------------
+# --- Agent slot budget contract (v0.2.11) -------------------------------------
 $budgetMinField = $rt.GetField('AgentSlotBudgetMin', $static)
 $budgetMaxField = $rt.GetField('AgentSlotBudgetMax', $static)
 $maxAgentsField = $rt.GetField('MaxAgentSlots', $static)
@@ -1488,11 +1501,11 @@ if ($null -ne $budgetMaxProp) {
 }
 
 if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
-    Check ($originalText.Contains('# FreeBattleSize 0.2.10')) 'shipped config.txt header names 0.2.10'
+    Check ($originalText.Contains('# FreeBattleSize 0.2.11')) 'shipped config.txt header names 0.2.11'
     Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
     Invoke-LoadConfig
     Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
-    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.10 config preserves earlier defaults'
+    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.11 config preserves earlier defaults'
 
     [IO.File]::WriteAllText($cfg, $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=9999'), [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
@@ -1516,7 +1529,7 @@ if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($budgetDefaultText.StartsWith('# FreeBattleSize 0.2.10') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.10 header'
+    Check ($budgetDefaultText.StartsWith('# FreeBattleSize 0.2.11') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.11 header'
 }
 
 $setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
@@ -1598,7 +1611,7 @@ if ($budgetUiReady) {
     Check ((Get-LogText $log).Contains('AGENT_SLOT_BUDGET_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root agent-slot toggle is logged as rejected'
     Check ((Get-LogText $log).Contains('MAX_AGENT_SLOTS_UI_SET_REJECTED old=4800 requested=5000 reason=module-root-unavailable')) 'unavailable module root max agent slots is logged as rejected'
 
-    # First save without config.txt ships the v0.2.10 defaults.
+    # First save without config.txt ships the v0.2.11 defaults.
     $freshBudget = Join-Path $testRoot 'fresh-agent-slot-budget'
     [void][IO.Directory]::CreateDirectory($freshBudget)
     $freshBudgetCfg = Join-Path $freshBudget 'config.txt'
@@ -1607,10 +1620,10 @@ if ($budgetUiReady) {
     try {
         $bFresh = [Activator]::CreateInstance($settingsType)
         $bFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.10'
+        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.11'
         if ([IO.File]::Exists($freshBudgetCfg)) {
             $bFreshText = Read-Text $freshBudgetCfg
-            Check ($bFreshText.StartsWith('# FreeBattleSize 0.2.10') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.10 header'
+            Check ($bFreshText.StartsWith('# FreeBattleSize 0.2.11') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.11 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -1791,6 +1804,267 @@ if ($null -ne $budgetType) {
         $afterBudgetOurs = @()
         if ($null -ne $afterBudgetInfo) { $afterBudgetOurs = @($afterBudgetInfo.Prefixes | Where-Object { $_.owner -ceq $budgetId }) }
         Check ($afterBudgetOurs.Count -eq 0) 'UnpatchAll removes the agent-slot budget prefix from SpawnTroops'
+    }
+}
+
+
+# --- Flying-pigeon letter remote-talk contract (v0.2.11) --------------------------
+$remoteField = $rt.GetField('EncyclopediaRemoteTalkEnabled', $static)
+Check ($null -ne $remoteField) 'RuntimeState.EncyclopediaRemoteTalkEnabled exists'
+$rootField.SetValue($null, $installed)
+$logField.SetValue($null, $log)
+[IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+if ($null -ne $remoteField) {
+    Check ([bool]$remoteField.GetValue($null)) 'RuntimeState.EncyclopediaRemoteTalkEnabled defaults to true'
+    Check ($originalText.Contains('encyclopedia_remote_talk_enabled=true')) 'shipped config.txt contains encyclopedia_remote_talk_enabled=true'
+    Check ([bool]$remoteField.GetValue($null)) 'shipped config.txt loads the remote-talk toggle as true'
+
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('encyclopedia_remote_talk_enabled=true', 'encyclopedia_remote_talk_enabled=false'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check (-not [bool]$remoteField.GetValue($null)) 'config encyclopedia_remote_talk_enabled=false disables the feature'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('encyclopedia_remote_talk_enabled=true', 'encyclopedia_remote_talk_enabled=maybe'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([bool]$remoteField.GetValue($null)) 'invalid encyclopedia_remote_talk_enabled falls back to true'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace("encyclopedia_remote_talk_enabled=true`r`n", ''), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([bool]$remoteField.GetValue($null)) 'missing encyclopedia_remote_talk_enabled keeps the default true'
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $remoteDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
+    Check ($remoteDefaultText.StartsWith('# FreeBattleSize 0.2.11') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.11 header'
+}
+
+$remoteProp = $settingsType.GetProperty('EncyclopediaRemoteTalkEnabled')
+Check ($null -ne $remoteProp -and $remoteProp.PropertyType -eq [bool]) 'EncyclopediaRemoteTalkEnabled is a bool MCM property'
+$remoteAttr = @()
+$remoteGroupAttr = @()
+if ($null -ne $remoteProp) {
+    $remoteAttr = @($remoteProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyBoolAttribute' })
+    $remoteGroupAttr = @($remoteProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+    Check ($remoteAttr.Count -eq 1) 'remote-talk toggle has one MCM SettingPropertyBool attribute'
+    if ($remoteAttr.Count -eq 1) {
+        Check ($remoteAttr[0].DisplayName -ceq '飞鸽传书远程对话') 'MCM remote-talk toggle label'
+        Check (-not $remoteAttr[0].RequireRestart) 'MCM remote-talk toggle does not require a restart'
+        $rh = [string]$remoteAttr[0].HintText
+        Check ($rh.Contains('飞鸽传书') -and $rh.Contains('百科') -and $rh.Contains('config.txt') -and $rh.Contains('无需重启')) 'MCM remote-talk toggle hint states the feature, entry point, persistence and restart policy'
+    }
+    Check ($remoteGroupAttr.Count -eq 1 -and $remoteGroupAttr[0].GroupName -ceq '飞鸽传书' -and $remoteGroupAttr[0].GroupOrder -eq 5) 'MCM remote-talk property group is 飞鸽传书 order 5'
+    $remoteNew = [Activator]::CreateInstance($settingsType)
+    Check ($remoteNew.EncyclopediaRemoteTalkEnabled) 'new settings object reads runtime remote-talk default true'
+}
+
+$setRemoteTalk = $rt.GetMethod('TryApplyUiEncyclopediaRemoteTalkEnabled', $static)
+Check ($null -ne $setRemoteTalk) 'TryApplyUiEncyclopediaRemoteTalkEnabled(bool, out bool) exists'
+$remoteUiReady = ($null -ne $remoteProp -and $null -ne $setRemoteTalk -and $null -ne $remoteField)
+if ($remoteUiReady) {
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $rs = [Activator]::CreateInstance($settingsType)
+    $remoteProp.SetValue($rs, $false)
+    $remoteOffText = $originalText.Replace('encyclopedia_remote_talk_enabled=true', 'encyclopedia_remote_talk_enabled=false')
+    Check ((-not $remoteProp.GetValue($rs)) -and (-not [bool]$remoteField.GetValue($null))) 'UI remote-talk toggle publishes false to runtime'
+    Check ((Read-Text $cfg) -ceq $remoteOffText) 'UI remote-talk toggle off changes only its own value and preserves comments/line endings'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after remote-talk toggle success'
+    Check ((Get-LogText $log).Contains('REMOTE_TALK_UI_SET old=true requested=false applied=false persisted=true path=' + $cfg + ' next_use=true')) 'remote-talk toggle success log records old/new/persisted/path/next_use'
+    Check (-not [bool]$remoteField.GetValue($null)) 'runtime remote-talk toggle reflects UI false'
+    $rs2 = [Activator]::CreateInstance($settingsType)
+    Check (-not $rs2.EncyclopediaRemoteTalkEnabled) 'new settings object reads updated runtime remote-talk toggle'
+    $remoteProp.SetValue($rs, $true)
+    Check (([bool]$remoteProp.GetValue($rs)) -and [bool]$remoteField.GetValue($null) -and (Read-Text $cfg) -ceq $originalText) 'remote-talk toggle back to true restores shipped config bytes'
+
+    # Missing keys are appended once with lowercase values.
+    [IO.File]::WriteAllText($cfg, "enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $rMissing = [Activator]::CreateInstance($settingsType)
+    $rMissing.EncyclopediaRemoteTalkEnabled = $false
+    Check ((Read-Text $cfg) -ceq "enabled=true`r`nencyclopedia_remote_talk_enabled=false`r`n") 'missing encyclopedia_remote_talk_enabled key is appended once with lowercase false'
+
+    # A failed write keeps both the bound value and the live runtime value.
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $rLock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $rFail = [Activator]::CreateInstance($settingsType)
+        $rFail.EncyclopediaRemoteTalkEnabled = $false
+        Check (([bool]$remoteProp.GetValue($rFail)) -and [bool]$remoteField.GetValue($null)) 'failed remote-talk write leaves toggle/runtime true'
+    } finally {
+        $rLock.Dispose()
+    }
+    Check ((Read-Text $cfg) -ceq $originalText) 'failed remote-talk write leaves existing config bytes unchanged'
+    Check (@(Get-AtomicSidecars $installed).Count -eq 0) 'no temp or backup files remain after failed remote-talk write'
+    Check ((Get-LogText $log).Contains('REMOTE_TALK_UI_SET_FAILED old=true requested=false applied=true persisted=false error=')) 'remote-talk toggle failure log keeps old value and marks persisted=false'
+
+    # Missing module root is rejected before any disk access.
+    $beforeRemoteReject = Read-Text $cfg
+    $rootField.SetValue($null, '')
+    try {
+        $rReject = [Activator]::CreateInstance($settingsType)
+        $rReject.EncyclopediaRemoteTalkEnabled = $false
+        Check (([bool]$remoteProp.GetValue($rReject)) -and [bool]$remoteField.GetValue($null)) 'unavailable module root leaves remote-talk toggle true'
+    } finally {
+        $rootField.SetValue($null, $installed)
+    }
+    Check ((Read-Text $cfg) -ceq $beforeRemoteReject) 'rejected remote-talk write leaves config bytes unchanged'
+    Check ((Get-LogText $log).Contains('REMOTE_TALK_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root remote-talk toggle is logged as rejected'
+
+    # First save without config.txt ships the v0.2.11 defaults.
+    $freshRemote = Join-Path $testRoot 'fresh-remote-talk'
+    [void][IO.Directory]::CreateDirectory($freshRemote)
+    $freshRemoteCfg = Join-Path $freshRemote 'config.txt'
+    $rootField.SetValue($null, $freshRemote)
+    $logField.SetValue($null, (Join-Path $freshRemote 'logs\runtime.log'))
+    try {
+        $rFresh = [Activator]::CreateInstance($settingsType)
+        $rFresh.TargetBattleSize = 2500
+        Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.11'
+        if ([IO.File]::Exists($freshRemoteCfg)) {
+            $rFreshText = Read-Text $freshRemoteCfg
+            Check ($rFreshText.StartsWith('# FreeBattleSize 0.2.11') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.11 header'
+        }
+    } finally {
+        $rootField.SetValue($null, $installed)
+        $logField.SetValue($null, $log)
+        [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+        Invoke-LoadConfig
+    }
+
+    $reconcileRemote = $settingsType.GetMethod('ReconcileEncyclopediaRemoteTalkFromRuntime', $instance)
+    Check ($null -ne $reconcileRemote) 'ReconcileEncyclopediaRemoteTalkFromRuntime(bool) exists'
+    if ($null -ne $reconcileRemote) {
+        $rRec = [Activator]::CreateInstance($settingsType)
+        $rRecBefore = Read-Text $cfg
+        [void]$reconcileRemote.Invoke($rRec, [object[]]@($false))
+        Check ((-not [bool]$remoteProp.GetValue($rRec)) -and [bool]$remoteField.GetValue($null) -and (Read-Text $cfg) -ceq $rRecBefore) 'ReconcileEncyclopediaRemoteTalkFromRuntime updates only the settings object without disk/runtime writes'
+        [void]$reconcileRemote.Invoke($rRec, [object[]]@($true))
+        Check (([bool]$remoteProp.GetValue($rRec)) -and (Read-Text $cfg) -ceq $rRecBefore) 'ReconcileEncyclopediaRemoteTalkFromRuntime restores the settings object without disk writes'
+    }
+} elseif ($null -eq $setRemoteTalk) {
+    Write-Host 'SKIP remote-talk UI contract because new runtime/settings members are absent in this build'
+}
+
+# --- Remote talk controller and guard contract --------------------------------
+$remoteTalkType = $asm.GetType('FreeBattleSize.RemoteTalk', $false)
+Check ($null -ne $remoteTalkType) 'RemoteTalk type exists in the built assembly'
+if ($null -ne $remoteTalkType) {
+    $ineligibleMethod = $remoteTalkType.GetMethod('GetHeroIneligibility', $static)
+    $eligibleMethod = $remoteTalkType.GetMethod('IsHeroTalkEligible', $static)
+    $requestMethod = $remoteTalkType.GetMethod('RequestTalk', $static)
+    $tickMethod = $remoteTalkType.GetMethod('Tick', $static)
+    $guardMethod = $remoteTalkType.GetMethod('IsMapConversationReleased', $static)
+    $clearMethod = $remoteTalkType.GetMethod('ClearAll', $static)
+    $hasPendingProp = $remoteTalkType.GetProperty('HasPendingRequest', $static)
+    Check ($null -ne $ineligibleMethod -and $null -ne $eligibleMethod) 'GetHeroIneligibility/IsHeroTalkEligible exist'
+    Check ($null -ne $requestMethod -and $null -ne $tickMethod -and $null -ne $guardMethod) 'RequestTalk/Tick/IsMapConversationReleased exist'
+    Check ($null -ne $clearMethod -and $null -ne $hasPendingProp) 'ClearAll/HasPendingRequest exist'
+    if ($null -ne $clearMethod) { [void]$clearMethod.Invoke($null, @()) }
+    if ($null -ne $ineligibleMethod) {
+        Check (([string]$ineligibleMethod.Invoke($null, [object[]]@($null))) -ceq 'hero-null') 'GetHeroIneligibility(null) rejects with hero-null'
+    }
+    if ($null -ne $eligibleMethod) {
+        Check (-not [bool]$eligibleMethod.Invoke($null, [object[]]@($null))) 'IsHeroTalkEligible(null) is false'
+    }
+    if ($null -ne $requestMethod) {
+        try {
+            [void]$requestMethod.Invoke($null, [object[]]@($null, 'test'))
+            Check $true 'RequestTalk(null) never throws'
+        } catch {
+            Check $false 'RequestTalk(null) never throws' $_.Exception.Message
+        }
+        Check ((Get-LogText $log).Contains('REMOTE_TALK_REQUEST_IGNORED source=test hero=null reason=hero-null')) 'RequestTalk(null) logs REMOTE_TALK_REQUEST_IGNORED with the reason'
+        if ($null -ne $hasPendingProp) {
+            Check (-not [bool]$hasPendingProp.GetValue($null)) 'rejected request never becomes pending'
+        }
+    }
+    if ($null -ne $tickMethod) {
+        try {
+            [void]$tickMethod.Invoke($null, [object[]]@([single]0.01))
+            Check $true 'Tick is a no-op without a pending request'
+        } catch {
+            Check $false 'Tick is a no-op without a pending request' $_.Exception.Message
+        }
+    }
+    if ($null -ne $guardMethod) {
+        try {
+            # Outside a campaign (Campaign.Current is null) the guard must refuse.
+            Check (-not [bool]$guardMethod.Invoke($null, @())) 'IsMapConversationReleased is false outside a campaign'
+        } catch {
+            Check $false 'IsMapConversationReleased is false outside a campaign' $_.Exception.Message
+        }
+    }
+}
+
+# --- Remote talk UI (mixin/prefab) contract ----------------------------------
+$uiExtenderPath = Join-Path $gameRoot 'Modules\Bannerlord.UIExtenderEx\bin\Win64_Shipping_Client\Bannerlord.UIExtenderEx.dll'
+Check ([IO.File]::Exists($uiExtenderPath)) 'UIExtenderEx assembly is available for the remote-talk UI contract check'
+if ([IO.File]::Exists($uiExtenderPath)) {
+    $uixAsm = [Reflection.Assembly]::LoadFrom($uiExtenderPath)
+    $prefabType = $asm.GetType('FreeBattleSize.FbsEncyclopediaHeroPageRemoteTalkPrefabExtension', $false)
+    $mixinType = $asm.GetType('FreeBattleSize.FbsEncyclopediaHeroPageRemoteTalkMixin', $false)
+    $behaviorType = $asm.GetType('FreeBattleSize.FbsRemoteTalkCampaignBehavior', $false)
+    Check ($null -ne $prefabType) 'FbsEncyclopediaHeroPageRemoteTalkPrefabExtension type exists'
+    Check ($null -ne $mixinType) 'FbsEncyclopediaHeroPageRemoteTalkMixin type exists'
+    Check ($null -ne $behaviorType) 'FbsRemoteTalkCampaignBehavior type exists'
+
+    if ($null -ne $behaviorType) {
+        $behaviorBaseAsm = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.CampaignSystem' } | Select-Object -First 1
+        if ($null -eq $behaviorBaseAsm) { $behaviorBaseAsm = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.CampaignSystem.dll')) }
+        $campaignBehaviorBase = $behaviorBaseAsm.GetType('TaleWorlds.CampaignSystem.CampaignBehaviorBase', $true)
+        Check ($campaignBehaviorBase.IsAssignableFrom($behaviorType)) 'remote-talk behavior derives from CampaignBehaviorBase'
+        Check ($null -ne $behaviorType.GetMethod('RegisterEvents', $instance) -and $null -ne $behaviorType.GetMethod('SyncData', $instance)) 'remote-talk behavior implements RegisterEvents and SyncData'
+    }
+
+    if ($null -ne $mixinType) {
+        $mixinAttr = @($mixinType.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'ViewModelMixinAttribute' })
+        Check ($mixinAttr.Count -eq 1) 'mixin has one ViewModelMixin attribute'
+        if ($mixinAttr.Count -eq 1) {
+            Check ($mixinAttr[0].RefreshMethodName -ceq 'RefreshValues') 'mixin refreshes on EncyclopediaHeroPageVM.RefreshValues'
+        }
+        $dsProps = @($mixinType.GetProperties($instance) | Where-Object {
+            @($_.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'DataSourceProperty' }).Count -gt 0
+        })
+        $dsNames = @($dsProps | ForEach-Object { $_.Name })
+        Check ($dsNames -contains 'FbsRemoteTalkVisible' -and $dsNames -contains 'FbsRemoteTalkEnabled' -and $dsNames -contains 'FbsRemoteTalkText' -and $dsNames -contains 'FbsRemoteTalkHint') 'mixin exposes the four Fbs-prefixed DataSource properties'
+        $dsMethods = @($mixinType.GetMethods($instance) | Where-Object {
+            @($_.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'DataSourceMethodAttribute' }).Count -gt 0
+        })
+        Check ($dsMethods.Count -eq 1 -and $dsMethods[0].Name -ceq 'ExecuteFbsRemoteTalk') 'mixin exposes ExecuteFbsRemoteTalk as the only DataSourceMethod'
+    }
+
+    if ($null -ne $prefabType) {
+        $prefabAttrs = @($prefabType.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'PrefabExtensionAttribute' })
+        Check ($prefabAttrs.Count -eq 2) 'prefab extension registers for both hero-page movies'
+        $movies = @($prefabAttrs | ForEach-Object { $_.Movie })
+        $xpaths = @($prefabAttrs | ForEach-Object { $_.XPath })
+        Check ($movies -contains 'EncyclopediaHeroPage' -and $movies -contains 'YiguEncyclopediaHeroPage') 'prefab extension covers the vanilla and YiGu hero-page movie names'
+        Check (@($xpaths | Where-Object { $_ -match 'SkillsText' }).Count -eq 2) 'both prefab registrations anchor on the @SkillsText header'
+
+        $prefabInstance = [Activator]::CreateInstance($prefabType)
+        $typeProp = $prefabType.GetProperty('Type')
+        Check ($null -ne $typeProp -and [string]$typeProp.GetValue($prefabInstance) -ceq 'Prepend') 'prefab insert type is Prepend (sibling before the skills header)'
+        $contentMethod = $prefabType.GetMethod('GetPrefabExtension', $instance)
+        Check ($null -ne $contentMethod) 'prefab extension exposes GetPrefabExtension'
+        if ($null -ne $contentMethod) {
+            $buttonNode = $contentMethod.Invoke($prefabInstance, @())
+            Check ($null -ne $buttonNode -and $buttonNode.Name -ceq 'ButtonWidget') 'prefab content is one ButtonWidget root'
+            if ($null -ne $buttonNode) {
+                Check ($buttonNode.GetAttribute('Id') -ceq 'FbsRemoteTalkButton') 'button Id is FbsRemoteTalkButton'
+                Check ($buttonNode.GetAttribute('Command.Click') -ceq 'ExecuteFbsRemoteTalk') 'button click binds ExecuteFbsRemoteTalk'
+                Check ($buttonNode.GetAttribute('IsVisible') -ceq '@FbsRemoteTalkVisible' -and $buttonNode.GetAttribute('IsEnabled') -ceq '@FbsRemoteTalkEnabled') 'button visibility/enabled bind the mixin properties'
+                $textNode = $buttonNode.SelectSingleNode('.//TextWidget')
+                $hintNode = $buttonNode.SelectSingleNode('.//HintWidget')
+                Check ($null -ne $textNode -and $textNode.GetAttribute('Text') -ceq '@FbsRemoteTalkText') 'button label binds FbsRemoteTalkText'
+                Check ($null -ne $hintNode -and $hintNode.GetAttribute('DataSource') -ceq '{FbsRemoteTalkHint}') 'button hint binds FbsRemoteTalkHint'
+                if ($null -ne $mixinType) {
+                    $dsPropNames = @($mixinType.GetProperties($instance) | Where-Object {
+                        @($_.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'DataSourceProperty' }).Count -gt 0
+                    } | ForEach-Object { $_.Name })
+                    $bound = @('FbsRemoteTalkVisible', 'FbsRemoteTalkEnabled', 'FbsRemoteTalkText', 'FbsRemoteTalkHint')
+                    $missingBindings = @($bound | Where-Object { $dsPropNames -notcontains $_ })
+                    Check ($missingBindings.Count -eq 0) 'every binding in the button XML has a mixin DataSource property'
+                }
+            }
+        }
     }
 }
 

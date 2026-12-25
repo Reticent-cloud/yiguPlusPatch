@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "free-battle-size/0.2.10-riding-cap";
+        internal const string Version = "free-battle-size/0.2.11-remote-talk";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -55,6 +55,9 @@ namespace FreeBattleSize
         internal static bool AgentSlotBudgetEnabled = true;
         internal static int MaxAgentSlots = 4800;
         internal static bool AgentSlotBudgetPatched;
+        // 飞鸽传书: a remote-talk button on encyclopedia hero pages that opens a
+        // map conversation with that hero. UIExtenderEx registration is fail-soft.
+        internal static bool EncyclopediaRemoteTalkEnabled = true;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -78,13 +81,14 @@ namespace FreeBattleSize
             AgentSlotBudgetEnabled = true;
             MaxAgentSlots = 4800;
             AgentSlotBudgetPatched = false;
+            EncyclopediaRemoteTalkEnabled = true;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True agent_slot_budget_enabled=True max_agent_slots=4800");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True agent_slot_budget_enabled=True max_agent_slots=4800 encyclopedia_remote_talk_enabled=True");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -172,6 +176,11 @@ namespace FreeBattleSize
                         MaxAgentSlots = Math.Max(AgentSlotBudgetMin, Math.Min(AgentSlotBudgetMax, parsedMaxAgentSlots));
                     }
                 }
+                else if (key == "encyclopedia_remote_talk_enabled")
+                {
+                    bool parsedRemoteTalk;
+                    if (bool.TryParse(value, out parsedRemoteTalk)) EncyclopediaRemoteTalkEnabled = parsedRemoteTalk;
+                }
             }
         }
 
@@ -201,7 +210,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# FreeBattleSize 0.2.10 native-core with in-game MCM options.\r\n"
+            return "# FreeBattleSize 0.2.11 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -224,7 +233,11 @@ namespace FreeBattleSize
                 + "# Range: 400..8160. Default: 4800; 3200 is a conservative safe preset. Applied to the next battle.\r\n"
                 + "max_agent_slots=4800\r\n"
                 + "# When true, initial troops are scaled proportionally and reinforcements are limited to the slot budget.\r\n"
-                + "agent_slot_budget_enabled=true\r\n";
+                + "agent_slot_budget_enabled=true\r\n"
+                + "# Flying-pigeon letter: show a remote-talk button on encyclopedia hero pages that opens a\r\n"
+                + "# conversation with that hero from the campaign map. Only living, non-prisoner heroes other\r\n"
+                + "# than the player can receive it. The button hides when disabled; no restart needed.\r\n"
+                + "encyclopedia_remote_talk_enabled=true\r\n";
         }
 
         // Keep the player's existing comments/formatting and replace only the requested
@@ -569,6 +582,43 @@ namespace FreeBattleSize
                 }
             }
         }
+
+        // Called by the MCM remote-talk toggle setter. Same persist-then-publish
+        // contract as the other toggles: a failed write never changes the effective
+        // setting. Takes effect on the next encyclopedia hero page (next use).
+        internal static bool TryApplyUiEncyclopediaRemoteTalkEnabled(bool requested, out bool applied)
+        {
+            lock (ConfigLock)
+            {
+                bool oldValue = EncyclopediaRemoteTalkEnabled;
+                string requestedText = requested ? "true" : "false";
+                string oldText = oldValue ? "true" : "false";
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldValue;
+                    Log("REMOTE_TALK_UI_SET_REJECTED old=" + oldText + " requested=" + requestedText
+                        + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "encyclopedia_remote_talk_enabled", requestedText);
+                    EncyclopediaRemoteTalkEnabled = requested;
+                    applied = requested;
+                    Log("REMOTE_TALK_UI_SET old=" + oldText + " requested=" + requestedText
+                        + " applied=" + requestedText + " persisted=true path=" + path + " next_use=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldValue;
+                    Log("REMOTE_TALK_UI_SET_FAILED old=" + oldText + " requested=" + requestedText
+                        + " applied=" + oldText + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -751,6 +801,7 @@ namespace FreeBattleSize
                     + " kill_mount_on_rider_death=" + RuntimeState.KillMountOnRiderDeath
                     + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
                     + " max_agent_slots=" + RuntimeState.MaxAgentSlots
+                    + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                     + " mode=native-core-pending");
                 try
                 {
@@ -794,6 +845,9 @@ namespace FreeBattleSize
                 // Optional and independently fail-soft: if the spawn callback cannot
                 // be patched, the game keeps its vanilla initial spawn and reinforcement counts.
                 AgentSlotBudgetPatches.TryInstall(_harmony);
+                // Optional and independently fail-soft: a failed UIExtenderEx setup
+                // only hides the remote-talk button; the config flag keeps working.
+                RemoteTalkUi.TryRegister();
             }
             catch (Exception ex)
             {
@@ -807,13 +861,33 @@ namespace FreeBattleSize
             }
         }
 
+        protected override void InitializeGameStarter(Game game, IGameStarter starterObject)
+        {
+            base.InitializeGameStarter(game, starterObject);
+            // Same hook YiGu uses for its campaign behaviors: runs during
+            // Campaign.OnInitialize, before OnGameStart, for new games and loads.
+            TaleWorlds.CampaignSystem.CampaignGameStarter starter = starterObject as TaleWorlds.CampaignSystem.CampaignGameStarter;
+            if (starter == null) return;
+            try
+            {
+                starter.AddBehavior(new FbsRemoteTalkCampaignBehavior());
+                RuntimeState.Log("REMOTE_TALK_BEHAVIOR_ADDED encyclopedia_remote_talk_enabled="
+                    + RuntimeState.EncyclopediaRemoteTalkEnabled);
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("REMOTE_TALK_BEHAVIOR_ADD_FAILED", ex);
+            }
+        }
+
         protected override void OnSubModuleUnloaded()
         {
             RuntimeState.Log("SUBMODULE_UNLOADED patched=" + RuntimeState.Patched
                 + " skill_cap_patched=" + RuntimeState.SkillCapPatched
                 + " riding_cap_patched=" + RuntimeState.RidingCapPatched
                 + " mount_death_patched=" + RuntimeState.MountDeathPatched
-                + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched);
+                + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched
+                + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled);
             try
             {
                 if (_harmony != null) _harmony.UnpatchAll(RuntimeState.HarmonyId);
@@ -822,6 +896,8 @@ namespace FreeBattleSize
             {
                 RuntimeState.LogException("UNPATCH_ERROR", ex);
             }
+            RemoteTalk.ClearAll();
+            RemoteTalkUi.Shutdown();
             RuntimeState.Patched = false;
             RuntimeState.SkillCapPatched = false;
             RuntimeState.RidingCapPatched = false;
@@ -860,7 +936,8 @@ namespace FreeBattleSize
                 + " mount_death_patched=" + RuntimeState.MountDeathPatched
                 + " agent_slot_budget_enabled=" + RuntimeState.AgentSlotBudgetEnabled
                 + " max_agent_slots=" + RuntimeState.MaxAgentSlots
-                + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched);
+                + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched
+                + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled);
         }
 
         public override void OnMissionBehaviorInitialize(Mission mission)
