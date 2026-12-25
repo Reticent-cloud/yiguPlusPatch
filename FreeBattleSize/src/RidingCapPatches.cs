@@ -42,6 +42,7 @@ namespace FreeBattleSize
         private static string _lastAppliedKey;
         private static string _lastSkipKey;
         private static string _lastSkillClampKey;
+        private static string _lastXpBlockKey;
         private static int _writesSeen;
         private static int _lastReconciledMountIndex = -1;
         private static int _lastReconciledRiderIndex = -1;
@@ -242,6 +243,41 @@ namespace FreeBattleSize
             return cap > 0 && clampedSkillValue >= cap;
         }
 
+        // v0.2.17: the Hero.GetSkillValue clamp makes HeroDeveloper's XP bookkeeping
+        // inconsistent: GetSkillLevelChange() derives the new level from the stored
+        // XP (raw level 1023) but subtracts the clamped current value (330), so every
+        // Riding XP event produced a bogus "+693, now 330" notification (and fired
+        // OnHeroGainedSkill listeners) through ChangeSkillLevelFromXpChange, which
+        // also re-wrote the raw value from the clamped read. This prefix skips that
+        // level-change bookkeeping for the capped player Riding entirely: no
+        // notification, no event spam, no raw value rewrite. Fail-open.
+        internal static bool BlockRidingLevelFromXpPrefix(HeroDeveloper __instance, SkillObject skill, int changeAmount)
+        {
+            try
+            {
+                if (!RuntimeState.Enabled || !RuntimeState.RidingCapEnabled) return true;
+                if (__instance == null || skill == null) return true;
+                Hero hero = __instance.Hero;
+                if (hero == null || !ReferenceEquals(hero, Hero.MainHero)) return true;
+                if (!ReferenceEquals(skill, DefaultSkills.Riding)) return true;
+                int cap = RuntimeState.RidingCap;
+                if (!RidingXpStopped(hero.GetSkillValue(skill), cap)) return true;
+                string key = changeAmount.ToString(CultureInfo.InvariantCulture) + "|" + cap.ToString(CultureInfo.InvariantCulture);
+                if (!string.Equals(key, _lastXpBlockKey, StringComparison.Ordinal))
+                {
+                    _lastXpBlockKey = key;
+                    RuntimeState.Log("RIDING_XP_GAIN_BLOCKED change=" + changeAmount.ToString(CultureInfo.InvariantCulture)
+                        + " cap=" + cap.ToString(CultureInfo.InvariantCulture));
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RIDING_XP_BLOCK_ERROR", ex);
+                return true;
+            }
+        }
+
         // Prefix on AgentDrivenProperties.SetStat(DrivenProperty, float). It only
         // changes MountManeuver while the stats update of the player's own mount is
         // on the stack, and only when every required game value is available.
@@ -395,10 +431,13 @@ namespace FreeBattleSize
                     new Type[] { typeof(DrivenProperty), typeof(float) });
                 MethodInfo getSkillValue = AccessTools.Method(typeof(Hero), "GetSkillValue",
                     new Type[] { typeof(SkillObject) });
-                if (initialize == null || update == null || setStat == null || getSkillValue == null)
+                MethodInfo changeLevelFromXp = AccessTools.Method(typeof(HeroDeveloper), "ChangeSkillLevelFromXpChange",
+                    new Type[] { typeof(SkillObject), typeof(int), typeof(bool) });
+                if (initialize == null || update == null || setStat == null || getSkillValue == null
+                    || changeLevelFromXp == null)
                 {
                     RuntimeState.RidingCapPatched = false;
-                    RuntimeState.Log("RIDING_CAP_PATCH_FAILED reason=method-not-found targets=Agent.InitializeAgentProperties,Agent.UpdateAgentProperties,AgentDrivenProperties.SetStat,Hero.GetSkillValue");
+                    RuntimeState.Log("RIDING_CAP_PATCH_FAILED reason=method-not-found targets=Agent.InitializeAgentProperties,Agent.UpdateAgentProperties,AgentDrivenProperties.SetStat,Hero.GetSkillValue,HeroDeveloper.ChangeSkillLevelFromXpChange");
                     return false;
                 }
                 MethodInfo begin = typeof(RidingCapPatches).GetMethod("BeginStatsContext",
@@ -409,7 +448,9 @@ namespace FreeBattleSize
                     BindingFlags.Static | BindingFlags.NonPublic);
                 MethodInfo skillClamp = typeof(RidingCapPatches).GetMethod("HeroGetSkillValuePostfix",
                     BindingFlags.Static | BindingFlags.NonPublic);
-                if (begin == null || end == null || capPrefix == null || skillClamp == null)
+                MethodInfo levelBlock = typeof(RidingCapPatches).GetMethod("BlockRidingLevelFromXpPrefix",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                if (begin == null || end == null || capPrefix == null || skillClamp == null || levelBlock == null)
                 {
                     RuntimeState.RidingCapPatched = false;
                     RuntimeState.Log("RIDING_CAP_PATCH_FAILED reason=patch-method-not-found");
@@ -419,9 +460,10 @@ namespace FreeBattleSize
                 harmony.Patch(update, prefix: new HarmonyMethod(begin), postfix: new HarmonyMethod(end));
                 harmony.Patch(setStat, prefix: new HarmonyMethod(capPrefix));
                 harmony.Patch(getSkillValue, postfix: new HarmonyMethod(skillClamp));
+                harmony.Patch(changeLevelFromXp, prefix: new HarmonyMethod(levelBlock));
                 RuntimeState.RidingCapPatched = true;
                 RuntimeState.Log("RIDING_CAP_PATCH_OK harmony=" + harmony.Id
-                    + " targets=Agent.InitializeAgentProperties,Agent.UpdateAgentProperties,AgentDrivenProperties.SetStat,Hero.GetSkillValue"
+                    + " targets=Agent.InitializeAgentProperties,Agent.UpdateAgentProperties,AgentDrivenProperties.SetStat,Hero.GetSkillValue,HeroDeveloper.ChangeSkillLevelFromXpChange"
                     + " skill_clamp=Hero.GetSkillValue"
                     + " enabled=" + RuntimeState.RidingCapEnabled + " cap=" + RuntimeState.RidingCap);
                 return true;
