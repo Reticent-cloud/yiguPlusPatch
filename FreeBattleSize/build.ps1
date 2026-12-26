@@ -81,6 +81,7 @@ $cscArgs += (Join-Path $PSScriptRoot 'src\ClanRecall.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\ClanArmyJoinBlock.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\RtsCamera.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\RtsHud.cs')
+$cscArgs += (Join-Path $PSScriptRoot 'src\RtsOrderMarkers.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 

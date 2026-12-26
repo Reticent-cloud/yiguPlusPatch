@@ -231,13 +231,15 @@ namespace FreeBattleSize
     /// hook (the same hook YiGu's own fixed battle camera uses), so this feature
     /// installs no Harmony patches and does not touch any YiGu-protected method.
     ///
-    /// Command system: LMB / keys 1-8 select a formation (Shift/Ctrl adds or
-    /// toggles), RMB on ground moves selected formations, RMB on an enemy or MMB
-    /// on an enemy / enemy formation orders a concentrated charge, C/H/F/V/B issue
-    /// Charge/StandYourGround/FollowMe/FireAtWill/HoldFire, 0 selects all and
+    /// Command system: LMB / vanilla 1-8 / Backspace-F1-F9 select a formation
+    /// (Ctrl adds or toggles), RMB on ground moves selected formations, RMB on an
+    /// enemy or MMB on an enemy / enemy formation orders a locked targeted charge
+    /// (MovementOrderChargeToTarget + TargetFormation, v0.2.21), 0 selects all and
     /// Delete clears. Selected formations are outlined blue and the focused enemy
     /// red. RMB drag rotates the camera (click vs drag threshold), so the mouse
-    /// cursor stays free for command clicks.
+    /// cursor stays free for command clicks. v0.2.21 adds persistent destination
+    /// markers (box + path + banner) and clamps the camera/focus inside the mission
+    /// boundaries so the map edge never turns into void.
     ///
     /// Death takeover: while the RTS view is active, if the current main agent
     /// falls the behavior takes over a surviving friendly human agent (preferring
@@ -312,7 +314,15 @@ namespace FreeBattleSize
         private float _fallbackHelpAt;
 
         private Formation _targetFormation;
+        private readonly Dictionary<Formation, Formation> _chargeTargets = new Dictionary<Formation, Formation>();
         private readonly List<Agent> _highlightedAgents = new List<Agent>();
+        private static float _nextBoundaryLogTime;
+        private static float _nextCameraFrameLogTime;
+
+        private static readonly FieldInfo FormationMovementOrderField =
+            typeof(Formation).GetField("_movementOrder", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo MovementOrderEnumField =
+            typeof(MovementOrder).GetField("OrderEnum", BindingFlags.Instance | BindingFlags.Public);
 
         public override MissionBehaviorType BehaviorType
         {
@@ -379,14 +389,20 @@ namespace FreeBattleSize
                             CheckCommanderAndTakeover(mission, appTime);
                             if (_active)
                             {
+                                SyncTargetedCharges(mission);
                                 HandleHotkeysAndTime(mission);
                                 if (_active)
                                 {
                                     UpdateInput(mission, realDt);
-                                    if (appTime >= _nextHighlightRefreshTime)
+                                    if (_active)
                                     {
-                                        RefreshHighlights(mission);
-                                        _nextHighlightRefreshTime = appTime + 2f;
+                                        OrderController markerOrderController = GetOrderController(mission);
+                                        RtsDestinationMarkers.Update(mission, markerOrderController);
+                                        if (appTime >= _nextHighlightRefreshTime)
+                                        {
+                                            RefreshHighlights(mission);
+                                            _nextHighlightRefreshTime = appTime + 2f;
+                                        }
                                     }
                                 }
                             }
@@ -508,6 +524,8 @@ namespace FreeBattleSize
             _rmbDragging = false;
             _rtsControlledAgent = null;
             _targetFormation = null;
+            _chargeTargets.Clear();
+            RtsDestinationMarkers.Reset(mission);
             _takeoverWaitLogged = false;
             _nextTakeoverAttemptTime = 0f;
             _commanderAgent = mission.MainAgent;
@@ -568,7 +586,7 @@ namespace FreeBattleSize
             {
                 MessageManager.DisplayMultilineMessage(
                     "RTS: F10 退出 | WASD 平移 | 右键拖动/QE 旋转 | 滚轮/空格/Z 高度 | Shift 加速\n"
-                    + "指挥: Backspace 或 F1-F9 打开原版指挥界面（鼠标可点兵牌/命令） | 1-8选编队(Ctrl加选) 0全选 | 右键地面移动 | 右键敌军集中冲锋\n"
+                    + "指挥: Backspace/F1-F9 原版指挥界面 | 右键地面移动（绿色方框=目标点） | 右键敌军锁定冲锋（只打该编队）\n"
                     + "时间: T暂停 [慢速 ]快进 =正常 | G接管士兵并退出视角 | Delete取消选择",
                     uint.MaxValue);
             }
@@ -812,6 +830,7 @@ namespace FreeBattleSize
             {
                 WorldPosition wp = new WorldPosition(mission.Scene, UIntPtr.Zero, ground, false);
                 _targetFormation = null;
+                ClearChargeTargetsForSelected(oc);
                 oc.SetOrderWithPosition(OrderType.Move, wp);
                 RefreshHighlights(mission);
                 Notify("RTS 移动 -> (" + ground.x.ToString("F0", CultureInfo.InvariantCulture)
@@ -833,16 +852,190 @@ namespace FreeBattleSize
             try
             {
                 _targetFormation = enemyFormation;
+                // Keep vanilla side effects (voice/order feedback) first, then switch
+                // every selected formation to the real targeted charge order. Vanilla
+                // SetOrderWithFormation(Charge, target) only sets generic Charge plus
+                // TargetFormation; the engine then still picks the nearest enemy. The
+                // ChargeToTarget movement order + TargetFormation locks agents onto the
+                // requested enemy formation until it is destroyed.
                 oc.SetOrderWithFormation(OrderType.Charge, enemyFormation);
+                for (int i = 0; i < oc.SelectedFormations.Count; i++)
+                {
+                    Formation formation = oc.SelectedFormations[i];
+                    if (formation == null || formation.CountOfUnits <= 0) continue;
+                    if (UpgradeChargeToTarget(formation, enemyFormation))
+                    {
+                        _chargeTargets[formation] = enemyFormation;
+                    }
+                }
                 RefreshHighlights(mission);
-                Notify("RTS 集中冲锋 -> " + RtsCommandMath.FormationLabel((int)enemyFormation.FormationIndex) + "：" + FormatSelection(oc));
+                Notify("RTS 锁定冲锋 -> " + RtsCommandMath.FormationLabel((int)enemyFormation.FormationIndex) + "：" + FormatSelection(oc));
                 RuntimeState.Log("RTS_ORDER type=charge_target target=" + ((int)enemyFormation.FormationIndex).ToString(CultureInfo.InvariantCulture)
-                    + " selected=" + FormatSelection(oc));
+                    + " locked=ChargeToTarget selected=" + FormatSelection(oc));
             }
             catch (Exception ex)
             {
                 RuntimeState.LogException("RTS_ORDER_ERROR", ex);
                 Notify("RTS: 下达攻击命令失败");
+            }
+        }
+
+        private static int GetMovementOrderEnum(Formation formation)
+        {
+            try
+            {
+                if (formation == null || FormationMovementOrderField == null || MovementOrderEnumField == null) return -1;
+                object order = FormationMovementOrderField.GetValue(formation);
+                if (order == null) return -1;
+                object value = MovementOrderEnumField.GetValue(order);
+                if (value == null) return -1;
+                return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+                return -1;
+            }
+        }
+
+        private static bool UpgradeChargeToTarget(Formation formation, Formation target)
+        {
+            if (formation == null || target == null) return false;
+            try
+            {
+                formation.SetMovementOrder(MovementOrder.MovementOrderChargeToTarget(target));
+                // SetMovementOrder clears TargetFormation at its end; restore the
+                // target so every agent's TargetFormationIndex points at it.
+                formation.SetTargetFormation(target);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_CHARGE_LOCK_ERROR", ex);
+                return false;
+            }
+        }
+
+        private void ClearChargeTargetsForSelected(OrderController oc)
+        {
+            if (oc == null) return;
+            try
+            {
+                for (int i = 0; i < oc.SelectedFormations.Count; i++)
+                {
+                    Formation formation = oc.SelectedFormations[i];
+                    if (formation != null) _chargeTargets.Remove(formation);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void SyncTargetedCharges(Mission mission)
+        {
+            try
+            {
+                Team playerTeam = mission.PlayerTeam;
+                if (playerTeam != null)
+                {
+                    // Vanilla order-UI "Charge" on a focused enemy formation (and any
+                    // other code path) produces generic Charge + TargetFormation.
+                    // Upgrade it to ChargeToTarget so agents do not retarget. Scan all
+                    // player formations because the order UI may clear its selection
+                    // right after executing the order.
+                    for (int i = 0; i < playerTeam.FormationsIncludingEmpty.Count; i++)
+                    {
+                        Formation formation = playerTeam.FormationsIncludingEmpty[i];
+                        if (formation == null || formation.CountOfUnits <= 0 || formation.Team == null) continue;
+                        Formation target = formation.TargetFormation;
+                        if (target == null || target.CountOfUnits <= 0 || target.Team == null || !target.Team.IsEnemyOf(formation.Team)) continue;
+                        int orderEnum = GetMovementOrderEnum(formation);
+                        if (orderEnum == (int)MovementOrder.MovementOrderEnum.Charge)
+                        {
+                            if (UpgradeChargeToTarget(formation, target))
+                            {
+                                _chargeTargets[formation] = target;
+                                RuntimeState.Log("RTS_CHARGE_LOCK formation=" + ((int)formation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                                    + " target=" + ((int)target.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                                    + " source=order-ui");
+                            }
+                        }
+                    }
+                }
+                if (_chargeTargets.Count == 0) return;
+                List<Formation> remove = new List<Formation>();
+                List<KeyValuePair<Formation, Formation>> updates = new List<KeyValuePair<Formation, Formation>>();
+                foreach (KeyValuePair<Formation, Formation> pair in _chargeTargets)
+                {
+                    Formation formation = pair.Key;
+                    Formation target = pair.Value;
+                    if (formation == null || formation.CountOfUnits <= 0 || formation.Team == null)
+                    {
+                        remove.Add(formation);
+                        continue;
+                    }
+                    int orderEnum = GetMovementOrderEnum(formation);
+                    bool chargeOrder = orderEnum == (int)MovementOrder.MovementOrderEnum.Charge
+                        || orderEnum == (int)MovementOrder.MovementOrderEnum.ChargeToTarget;
+                    Formation currentTarget = formation.TargetFormation;
+                    if (chargeOrder && currentTarget != null && currentTarget != target)
+                    {
+                        target = currentTarget;
+                    }
+                    bool targetAlive = target != null && target.CountOfUnits > 0
+                        && target.Team != null && target.Team.IsEnemyOf(formation.Team);
+                    if (!targetAlive)
+                    {
+                        if (chargeOrder)
+                        {
+                            try
+                            {
+                                formation.SetMovementOrder(MovementOrder.MovementOrderStop);
+                                formation.SetTargetFormation(null);
+                                RuntimeState.Log("RTS_CHARGE_DONE formation=" + ((int)formation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                                    + " target=" + (target != null ? ((int)target.FormationIndex).ToString(CultureInfo.InvariantCulture) : "none"));
+                            }
+                            catch (Exception ex)
+                            {
+                                RuntimeState.LogException("RTS_CHARGE_DONE_ERROR", ex);
+                            }
+                        }
+                        remove.Add(formation);
+                        continue;
+                    }
+                    if (!chargeOrder)
+                    {
+                        // User gave the formation another order (move, stop, ...): let it win.
+                        remove.Add(formation);
+                        continue;
+                    }
+                    if (currentTarget == null)
+                    {
+                        // A generic Charge without a target (plain Charge order) replaced
+                        // the locked charge: respect it and drop the lock.
+                        remove.Add(formation);
+                        continue;
+                    }
+                    if (orderEnum != (int)MovementOrder.MovementOrderEnum.ChargeToTarget || currentTarget != target)
+                    {
+                        if (UpgradeChargeToTarget(formation, target))
+                        {
+                            updates.Add(new KeyValuePair<Formation, Formation>(formation, target));
+                        }
+                    }
+                }
+                for (int i = 0; i < remove.Count; i++)
+                {
+                    if (remove[i] != null) _chargeTargets.Remove(remove[i]);
+                }
+                for (int i = 0; i < updates.Count; i++)
+                {
+                    _chargeTargets[updates[i].Key] = updates[i].Value;
+                }
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_CHARGE_SYNC_ERROR", ex);
             }
         }
 
@@ -873,7 +1066,11 @@ namespace FreeBattleSize
                 {
                     oc.SetOrder(orderType);
                 }
-                if (orderType != OrderType.HoldFire && orderType != OrderType.FireAtWill) _targetFormation = null;
+                if (orderType != OrderType.HoldFire && orderType != OrderType.FireAtWill)
+                {
+                    _targetFormation = null;
+                    ClearChargeTargetsForSelected(oc);
+                }
                 RefreshHighlights(mission);
                 Notify("RTS " + label + "：" + FormatSelection(oc));
                 RuntimeState.Log("RTS_ORDER type=" + orderType.ToString() + " selected=" + FormatSelection(oc));
@@ -1644,15 +1841,72 @@ namespace FreeBattleSize
         {
             Camera cam = _camera;
             if (cam == null) return;
+            // Keep the orbit focus and the camera itself inside the mission's walk
+            // area. Beyond the battle boundaries some scenes have no terrain mesh;
+            // letting the RTS camera fly out there made the map edge turn into void
+            // and agents standing at the edge disappear from view (v0.2.21).
+            ClampToBoundaries(mission, ref _focusX, ref _focusY);
             // Keep the focus on the terrain so the camera never sinks into hills
             // while panning; fall back to the current height if terrain is missing.
             _focusZ = TerrainZ(mission, _focusX, _focusY, _focusZ);
             float cx = RtsCameraMath.CameraPosX(_focusX, _yaw, _pitch, _distance);
             float cy = RtsCameraMath.CameraPosY(_focusY, _yaw, _pitch, _distance);
             float cz = RtsCameraMath.CameraPosZ(_focusZ, _pitch, _distance);
+            ClampToBoundaries(mission, ref cx, ref cy);
+            float cameraTerrain = TerrainZ(mission, cx, cy, float.NaN);
+            if (!float.IsNaN(cameraTerrain) && cz < cameraTerrain + 1.0f)
+            {
+                cz = cameraTerrain + 1.0f;
+            }
             Vec3 position = new Vec3(cx, cy, cz, -1f);
             Vec3 target = new Vec3(_focusX, _focusY, _focusZ, -1f);
             cam.LookAt(position, target, Vec3.Up);
+            // With a CustomCamera vanilla MissionScreen stops calling
+            // Mission.SetCameraFrame, leaving the engine's mission camera frame at
+            // its pre-RTS position. RTSCamera calls it every frame as well; keeping
+            // the mission camera in sync lets the engine's camera-relative visibility
+            // and audio/attenuation logic follow the RTS camera.
+            try
+            {
+                MatrixFrame frame = cam.Frame;
+                mission.SetCameraFrame(ref frame, 1f);
+            }
+            catch (Exception ex)
+            {
+                float now = MBCommon.GetApplicationTime();
+                if (now >= _nextCameraFrameLogTime)
+                {
+                    _nextCameraFrameLogTime = now + 5f;
+                    RuntimeState.LogException("RTS_CAMERA_FRAME_ERROR", ex);
+                }
+            }
+        }
+
+        internal static void ClampToBoundaries(Mission mission, ref float x, ref float y)
+        {
+            if (mission == null) return;
+            try
+            {
+                if (float.IsNaN(x) || float.IsNaN(y) || float.IsInfinity(x) || float.IsInfinity(y)) return;
+                Vec2 point = new Vec2(x, y);
+                if (mission.IsPositionInsideBoundaries(point)) return;
+                Vec2 closest = mission.GetClosestBoundaryPosition(point);
+                if (!float.IsNaN(closest.x) && !float.IsNaN(closest.y)
+                    && !float.IsInfinity(closest.x) && !float.IsInfinity(closest.y))
+                {
+                    x = closest.x;
+                    y = closest.y;
+                }
+            }
+            catch (Exception ex)
+            {
+                float now = MBCommon.GetApplicationTime();
+                if (now >= _nextBoundaryLogTime)
+                {
+                    _nextBoundaryLogTime = now + 5f;
+                    RuntimeState.LogException("RTS_BOUNDARY_ERROR", ex);
+                }
+            }
         }
 
         private static float TerrainZ(Mission mission, float x, float y, float fallback)
@@ -1684,6 +1938,8 @@ namespace FreeBattleSize
             RtsOrderUi.Update(mission, false);
             RtsOrderUiPatch.ResetScope();
             RtsHud.Update(mission, false, "");
+            RtsDestinationMarkers.Reset(mission);
+            _chargeTargets.Clear();
             ResetTimeControl(mission, false);
             ClearHighlights();
             _targetFormation = null;
@@ -1773,6 +2029,8 @@ namespace FreeBattleSize
             _rmbDragging = false;
             RtsOrderUiPatch.ResetScope();
             RtsHud.Update(null, false, "");
+            RtsDestinationMarkers.Reset(Mission.Current);
+            _chargeTargets.Clear();
             // The mission is ending: never touch agents, only return the camera
             // and release any time-control state we added.
             _rtsControlledAgent = null;

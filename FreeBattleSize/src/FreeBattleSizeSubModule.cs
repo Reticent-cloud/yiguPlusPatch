@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "yigupluspatch/0.2.20-rts-vanilla-orders";
+        internal const string Version = "yigupluspatch/0.2.21-rts-target-markers-and-charge-lock";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -242,7 +242,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.2.20 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.2.21 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -278,9 +278,10 @@ namespace FreeBattleSize
                 + "# other clans. Your own party and your own clan's armies are unaffected. No restart needed.\r\n"
                 + "clan_army_join_block_enabled=true\r\n"
                 + "# RTS free camera + command/takeover/time control: press F10 in a battle to toggle.\r\n"
-                + "# Camera: WASD pan, RMB drag or Q/E rotate, wheel/Space/Z altitude, Shift faster.\r\n"
+                + "# Camera: WASD pan, RMB drag or Q/E rotate, wheel/Space/Z altitude, Shift faster; kept inside mission boundaries.\r\n"
                 + "# Command: Backspace or F1-F9 opens the vanilla order interface (mouse enabled, persistent troop cards);\r\n"
-                + "# 1-8/LMB select formation, 0 all, Delete clear; RMB ground = move, RMB enemy = charge; G take control.\r\n"
+                + "# 1-8/LMB select formation, 0 all, Delete clear; RMB ground = move (green destination box), RMB enemy = locked charge; G take control.\r\n"
+                + "# Target: right-click/middle-click an enemy formation orders ChargeToTarget: selected formations keep charging that formation until it is destroyed.\r\n"
                 + "# Time: T pause, [ slow motion, ] fast forward, = normal. Your character is AI-controlled;\r\n"
                 + "# if they fall, a same-formation ally is taken over automatically while in RTS view.\r\n"
                 + "# Camera: vanilla MissionScreen.CustomCamera. Order UI: one fail-open Harmony scope patch (no YiGu-protected target).\r\n"

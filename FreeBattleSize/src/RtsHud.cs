@@ -201,7 +201,7 @@ namespace FreeBattleSize
         {
             FbsRtsHintLine1 = "RTS  F10退出  WASD移动  右键拖动/QE旋转  滚轮/空格/Z高度  Shift加速";
             FbsRtsHintLine2 = "指挥  Backspace/F1-F9 打开原版指挥界面  1-8选编队(Ctrl加选)  0全选";
-            FbsRtsHintLine3 = "快速  右键地面移动  右键敌军集中冲锋  G接管士兵  Delete取消选择";
+            FbsRtsHintLine3 = "快速  右键地面移动(方框=目标点)  右键敌军锁定冲锋  G接管士兵  Delete取消选择";
             FbsRtsHintLine4 = "时间  T暂停  [慢速0.25x  ]快进10x  =正常（暂停时镜头/指挥可用）";
             FbsRtsHintLine5 = "阵亡后自动接管同编队友军继续指挥；F10退出后直接控制该继任者";
         }
@@ -259,6 +259,7 @@ namespace FreeBattleSize
             }
 
             List<string> selectedNames = new List<string>();
+            List<string> targetNames = new List<string>();
             for (int i = 0; i < formations.Count; i++)
             {
                 Formation formation = formations[i];
@@ -276,11 +277,26 @@ namespace FreeBattleSize
                     selectedNames.Add(RtsCommandMath.FormationLabel((int)formation.FormationIndex)
                         + "(" + formation.CountOfUnits.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
                 }
+                try
+                {
+                    Formation target = formation.TargetFormation;
+                    if (target != null && target.CountOfUnits > 0 && team != null && target.Team != null
+                        && target.Team.IsEnemyOf(team))
+                    {
+                        string targetName = RtsCommandMath.FormationLabel((int)target.FormationIndex)
+                            + "(" + target.CountOfUnits.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
+                        if (!targetNames.Contains(targetName)) targetNames.Add(targetName);
+                    }
+                }
+                catch
+                {
+                }
             }
 
             string selectedText = selectedNames.Count > 0 ? string.Join(", ", selectedNames.ToArray()) : "无";
+            string targetText = targetNames.Count > 0 ? string.Join(", ", targetNames.ToArray()) : "无";
             string timeText = string.IsNullOrEmpty(timeStatus) ? "正常" : timeStatus;
-            FbsRtsStatusText = "时间: " + timeText + "  |  已选: " + selectedText;
+            FbsRtsStatusText = "时间: " + timeText + "  |  已选: " + selectedText + "  |  锁定目标: " + targetText;
         }
     }
 
