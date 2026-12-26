@@ -146,7 +146,7 @@ Check ($references -contains 'Bannerlord.UIExtenderEx') 'assembly references Ban
 Check ($references -contains 'SandBox.View' -and $references -contains 'TaleWorlds.ScreenSystem') 'assembly references SandBox.View and TaleWorlds.ScreenSystem for the map-conversation guard'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.22-rts-farclip-charge-fixes') 'runtime version is yigupluspatch/0.2.22-rts-farclip-charge-fixes'
+Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.23-rts-marker-drag-charge-feedback') 'runtime version is yigupluspatch/0.2.23-rts-marker-drag-charge-feedback'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -252,7 +252,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# yiguPlusPatch 0.2.22')) 'shipped config.txt header names 0.2.18'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.23')) 'shipped config.txt header names 0.2.18'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -519,7 +519,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.22')) 'created config is enabled with 2500 and v0.2.18 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.23')) 'created config is enabled with 2500 and v0.2.18 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1260,7 +1260,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# yiguPlusPatch 0.2.22')) 'shipped config.txt header names 0.2.18'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.23')) 'shipped config.txt header names 0.2.18'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1279,7 +1279,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.22') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.18 header'
+Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.23') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.18 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1352,7 +1352,7 @@ try {
         Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.22') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.18 header'
+            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.23') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.18 header'
         }
     }
 } finally {
@@ -1540,7 +1540,7 @@ if ($null -ne $budgetMaxProp) {
 }
 
 if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
-    Check ($originalText.Contains('# yiguPlusPatch 0.2.22')) 'shipped config.txt header names 0.2.18'
+    Check ($originalText.Contains('# yiguPlusPatch 0.2.23')) 'shipped config.txt header names 0.2.18'
     Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
     Invoke-LoadConfig
     Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
@@ -1568,7 +1568,7 @@ if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.22') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.18 header'
+    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.23') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.18 header'
 }
 
 $setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
@@ -1662,7 +1662,7 @@ if ($budgetUiReady) {
         Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshBudgetCfg)) {
             $bFreshText = Read-Text $freshBudgetCfg
-            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.22') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.18 header'
+            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.23') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -1871,7 +1871,7 @@ if ($null -ne $remoteField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $remoteDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.22') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.18 header'
+    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.23') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.18 header'
 }
 
 $remoteProp = $settingsType.GetProperty('EncyclopediaRemoteTalkEnabled')
@@ -1959,7 +1959,7 @@ if ($remoteUiReady) {
         Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshRemoteCfg)) {
             $rFreshText = Read-Text $freshRemoteCfg
-            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.22') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.18 header'
+            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.23') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2135,7 +2135,7 @@ if ($null -ne $recallField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $recallDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.22') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.18 header'
+    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.23') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.18 header'
 }
 
 $recallProp = $settingsType.GetProperty('ClanRecallAllEnabled')
@@ -2211,7 +2211,7 @@ if ($recallUiReady) {
         Check ([IO.File]::Exists($freshRecallCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshRecallCfg)) {
             $raFreshText = Read-Text $freshRecallCfg
-            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.22') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.18 header'
+            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.23') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2332,7 +2332,7 @@ if ($null -ne $armyBlockField -and $null -ne $armyBlockPatchedField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $armyBlockDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($armyBlockDefaultText.StartsWith('# yiguPlusPatch 0.2.22') -and $armyBlockDefaultText.Contains('clan_army_join_block_enabled=true')) 'DefaultConfigText ships the army-block toggle under the v0.2.18 header'
+    Check ($armyBlockDefaultText.StartsWith('# yiguPlusPatch 0.2.23') -and $armyBlockDefaultText.Contains('clan_army_join_block_enabled=true')) 'DefaultConfigText ships the army-block toggle under the v0.2.18 header'
 }
 
 $armyBlockProp = $settingsType.GetProperty('ClanArmyJoinBlockEnabled')
@@ -2408,7 +2408,7 @@ if ($armyBlockUiReady) {
         Check ([IO.File]::Exists($freshAbCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshAbCfg)) {
             $abFreshText = Read-Text $freshAbCfg
-            Check ($abFreshText.StartsWith('# yiguPlusPatch 0.2.22') -and $abFreshText.Contains('clan_army_join_block_enabled=true')) 'first-save default config ships army-block enabled under the v0.2.18 header'
+            Check ($abFreshText.StartsWith('# yiguPlusPatch 0.2.23') -and $abFreshText.Contains('clan_army_join_block_enabled=true')) 'first-save default config ships army-block enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2465,7 +2465,7 @@ $logField.SetValue($null, $log)
 Invoke-LoadConfig
 if ($null -ne $rtsField) {
     Check ([bool]$rtsField.GetValue($null)) 'RuntimeState.RtsCameraEnabled defaults to true'
-    Check ($originalText.Contains('rts_camera_enabled=true') -and $originalText.Contains('# Command: Backspace or F1-F9 opens the vanilla order interface') -and $originalText.Contains('# Time: T pause, [ slow motion, ] fast forward, = normal.') -and $originalText.Contains('same-formation ally is taken over') -and $originalText.Contains('fail-open Harmony scope patch') -and $originalText.Contains('12500m far clip') -and $originalText.Contains('target box shows only while moving, hides on arrival') -and $originalText.Contains('also works with the order interface open') -and $originalText.Contains('only charges that formation until destroyed')) 'shipped config.txt contains rts_camera_enabled and the v0.2.22 far-clip/markers/charge-lock comments'
+    Check ($originalText.Contains('rts_camera_enabled=true') -and $originalText.Contains('# Command: Backspace or F1-F9 opens the vanilla order interface') -and $originalText.Contains('# Time: T pause, [ slow motion, ] fast forward, = normal.') -and $originalText.Contains('same-formation ally is taken over') -and $originalText.Contains('Order UI + always-on markers: fail-open Harmony patches') -and $originalText.Contains('12500m far clip') -and $originalText.Contains('target box shows only while moving, hides on arrival') -and $originalText.Contains('also works with the order interface open') -and $originalText.Contains('only charges that formation until destroyed') -and $originalText.Contains('Overhead formation icons stay visible in RTS view without holding Alt') -and $originalText.Contains('LMB drag on ground resizes formation footprint/standing line') -and $originalText.Contains('RMB enemy or enemy formation icon = locked charge with red target box/link and HUD confirmation')) 'shipped config.txt contains rts_camera_enabled and the v0.2.23 always-on-markers/drag/resize/charge-feedback comments'
 
     [IO.File]::WriteAllText($cfg, $originalText.Replace('rts_camera_enabled=true', 'rts_camera_enabled=false'), [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
@@ -2479,7 +2479,7 @@ if ($null -ne $rtsField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $rtsDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($rtsDefaultText.StartsWith('# yiguPlusPatch 0.2.22') -and $rtsDefaultText.Contains('rts_camera_enabled=true') -and $rtsDefaultText.Contains('Command: Backspace or F1-F9 opens the vanilla order interface') -and $rtsDefaultText.Contains('Time: T pause') -and $rtsDefaultText.Contains('same-formation ally') -and $rtsDefaultText.Contains('fail-open Harmony scope patch') -and $rtsDefaultText.Contains('12500m far clip') -and $rtsDefaultText.Contains('target box shows only while moving, hides on arrival') -and $rtsDefaultText.Contains('also works with the order interface open')) 'DefaultConfigText ships the v0.2.22 RTS camera/vanilla-order/HUD/markers/charge-lock/takeover/time defaults'
+    Check ($rtsDefaultText.StartsWith('# yiguPlusPatch 0.2.23') -and $rtsDefaultText.Contains('rts_camera_enabled=true') -and $rtsDefaultText.Contains('Command: Backspace or F1-F9 opens the vanilla order interface') -and $rtsDefaultText.Contains('Time: T pause') -and $rtsDefaultText.Contains('same-formation ally') -and $rtsDefaultText.Contains('Order UI + always-on markers: fail-open Harmony patches') -and $rtsDefaultText.Contains('12500m far clip') -and $rtsDefaultText.Contains('target box shows only while moving, hides on arrival') -and $rtsDefaultText.Contains('also works with the order interface open') -and $rtsDefaultText.Contains('Overhead formation icons stay visible in RTS view without holding Alt') -and $rtsDefaultText.Contains('LMB drag on ground resizes formation footprint/standing line')) 'DefaultConfigText ships the v0.2.23 RTS camera/vanilla-order/HUD/markers/drag-resize/charge-feedback defaults'
 }
 
 $rtsProp = $settingsType.GetProperty('RtsCameraEnabled')
@@ -2642,7 +2642,8 @@ if ($null -ne $rtsBehaviorType) {
         'IssueContextOrder', 'IssueSimpleOrder', 'SelectFormation', 'RefreshHighlights',
         'SyncCommanderOwnership', 'PickAgent', 'PickGround', 'PickFormationByScreen', 'ApplyContourToFormation',
         'PickEnemyFormationForCursor', 'TryOrderChargeFromOrderMenu', 'ConsiderFormationSamplesForScreenPick',
-        'ConsiderAnchorForScreenPick', 'ApplyCamera'
+        'ConsiderAnchorForScreenPick', 'ApplyCamera', 'PickFormationMarkerByPixel', 'ConsiderFormationMarkerPixel',
+        'FinishLeftDrag', 'BuildAlertText', 'SetNotice', 'ResetMouseInput'
     )
     $instanceOrStatic = $instance -bor $static
     foreach ($methodName in $rtsBehaviorMethods) {
@@ -2837,8 +2838,8 @@ if ($null -ne $hudMixinType) {
     $hudMixinDsNames = @($hudMixinType.GetProperties($instance) | Where-Object {
         @($_.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'DataSourceProperty' }).Count -gt 0
     } | ForEach-Object { $_.Name })
-    $hudMixinBound = @('FbsRtsHudVisible', 'FbsRtsCards', 'FbsRtsHintLine1', 'FbsRtsHintLine2', 'FbsRtsHintLine3', 'FbsRtsHintLine4', 'FbsRtsHintLine5', 'FbsRtsStatusText')
-    Check (@($hudMixinBound | Where-Object { $hudMixinDsNames -notcontains $_ }).Count -eq 0) 'FbsRtsHudMixin exposes visible/cards/five hint lines/status DataSource properties'
+    $hudMixinBound = @('FbsRtsHudVisible', 'FbsRtsCards', 'FbsRtsHintLine1', 'FbsRtsHintLine2', 'FbsRtsHintLine3', 'FbsRtsHintLine4', 'FbsRtsHintLine5', 'FbsRtsStatusText', 'FbsRtsAlertText')
+    Check (@($hudMixinBound | Where-Object { $hudMixinDsNames -notcontains $_ }).Count -eq 0) 'FbsRtsHudMixin exposes visible/cards/five hint lines/status/alert DataSource properties'
     Check ($null -ne $hudMixinType.GetField('Current', $static)) 'FbsRtsHudMixin keeps a static Current instance'
 }
 
@@ -2873,6 +2874,8 @@ if ($null -ne $hudPrefabType) {
             Check ($hintNodes.Count -eq 5) 'HUD renders all five persistent hint lines'
             $statusNode = $hudNode.SelectSingleNode(".//TextWidget[@Text='@FbsRtsStatusText']")
             Check ($null -ne $statusNode) 'HUD renders the live FbsRtsStatusText line'
+            $alertNode = $hudNode.SelectSingleNode(".//TextWidget[@Text='@FbsRtsAlertText']")
+            Check ($null -ne $alertNode -and $alertNode.GetAttribute('Brush.FontSize') -ceq '30' -and $alertNode.GetAttribute('DoNotAcceptEvents') -ceq 'true') 'HUD renders the prominent FbsRtsAlertText confirmation/feedback line'
             if ($hudMixinType -ne $null -and $hudCardType -ne $null) {
                 $allBoundProps = @($hudMixinDsNames + $cardDsNames)
                 $boundRefs = @([regex]::Matches($hudNode.OuterXml, '@(Fbs[A-Za-z0-9]+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
@@ -2910,7 +2913,8 @@ if ($null -ne $markerMathType) {
         @('PathSpacing', 2.5),
         @('ArrivedDistance', 1.5),
         @('MaxDotsPerFormation', 180),
-        @('MaxPathDotsPerFormation', 80)
+        @('MaxPathDotsPerFormation', 80),
+        @('MaxDragPreviewDots', 120)
     )
     foreach ($spec in $markerConsts) {
         $cf = $markerMathType.GetField([string]$spec[0], $static)
@@ -2984,6 +2988,180 @@ if ($null -ne $rtsBehaviorType) {
     $setCameraFrameMethods = @($missionTypeForMarkers.GetMethods($instance) | Where-Object { $_.Name -ceq 'SetCameraFrame' })
     $boundaryMethods = @($missionTypeForMarkers.GetMethods($instance) | Where-Object { $_.Name -ceq 'IsPositionInsideBoundaries' -or $_.Name -ceq 'GetClosestBoundaryPosition' })
     Check ($setCameraFrameMethods.Count -ge 1 -and $boundaryMethods.Count -ge 2) 'vanilla Mission SetCameraFrame/boundary APIs are available'
+}
+
+# --- RTS always-on markers, left-drag resize, charge feedback (v0.2.23) ------
+$rtsMarkerUiPatchedField = $rt.GetField('RtsMarkerUiPatched', $static)
+Check ($null -ne $rtsMarkerUiPatchedField) 'RuntimeState.RtsMarkerUiPatched exists'
+Check (-not [bool](Get-Field 'RtsMarkerUiPatched')) 'RuntimeState.RtsMarkerUiPatched defaults to false'
+
+if ($null -ne $rtsCommandMathType) {
+    $markerPickNormField = $rtsCommandMathType.GetField('MarkerPickRadiusNormalized', $static)
+    $markerPickMinField = $rtsCommandMathType.GetField('MinMarkerPickRadiusPixels', $static)
+    $minDragLenField = $rtsCommandMathType.GetField('MinDragLineLength', $static)
+    Check ($null -ne $markerPickNormField -and $markerPickNormField.IsLiteral -and [Math]::Abs([double]([single]$markerPickNormField.GetRawConstantValue()) - 0.085) -lt 0.0001) 'MarkerPickRadiusNormalized is 0.085'
+    Check ($null -ne $markerPickMinField -and $markerPickMinField.IsLiteral -and [Math]::Abs([double]([single]$markerPickMinField.GetRawConstantValue()) - 40.0) -lt 0.0001) 'MinMarkerPickRadiusPixels is 40'
+    Check ($null -ne $minDragLenField -and $minDragLenField.IsLiteral -and [Math]::Abs([double]([single]$minDragLenField.GetRawConstantValue()) - 1.0) -lt 0.0001) 'MinDragLineLength is 1m'
+    $markerPickRadius = $rtsCommandMathType.GetMethod('MarkerPickRadiusPixels', $static)
+    Check ($null -ne $markerPickRadius -and $markerPickRadius.ReturnType -eq [single]) 'RtsCommandMath.MarkerPickRadiusPixels exists'
+    if ($null -ne $markerPickRadius) {
+        Check ([Math]::Abs([double]([single]$markerPickRadius.Invoke($null, [object[]]@([single]1080.0))) - 91.8) -lt 0.001) 'MarkerPickRadiusPixels(1080) is 91.8px'
+        Check ([Math]::Abs([double]([single]$markerPickRadius.Invoke($null, [object[]]@([single]400.0))) - 40.0) -lt 0.001) 'MarkerPickRadiusPixels clamps small screens to 40px'
+        Check ([Math]::Abs([double]([single]$markerPickRadius.Invoke($null, [object[]]@([single]2000.0))) - 170.0) -lt 0.001) 'MarkerPickRadiusPixels scales for 4K/2000px height'
+        Check ([Math]::Abs([double]([single]$markerPickRadius.Invoke($null, [object[]]@([single]::NaN))) - 91.8) -lt 0.001) 'MarkerPickRadiusPixels falls back to 1080p for NaN height'
+    }
+}
+
+if ($null -ne $markerMathType) {
+    $centeredCount = $markerMathType.GetMethod('CenteredPerimeterDotCount', $static)
+    Check ($null -ne $centeredCount) 'RtsMarkerMath.CenteredPerimeterDotCount exists'
+    if ($null -ne $centeredCount) {
+        Check ([int]$centeredCount.Invoke($null, [object[]]@([single]10, [single]5, [single]1.5)) -eq 22) 'CenteredPerimeterDotCount(10,5,1.5) is 22'
+        Check ([int]$centeredCount.Invoke($null, [object[]]@([single]0, [single]0, [single]1.5)) -eq 8) 'CenteredPerimeterDotCount has a 2-dot minimum per edge'
+    }
+}
+
+if ($null -ne $markerType) {
+    $setDragPreview = $markerType.GetMethod('SetDragPreview', $static)
+    $clearDragPreview = $markerType.GetMethod('ClearDragPreview', $static)
+    Check ($null -ne $setDragPreview -and $null -ne $clearDragPreview) 'RtsDestinationMarkers.SetDragPreview/ClearDragPreview exist'
+    if ($null -ne $setDragPreview) {
+        $sdp = @($setDragPreview.GetParameters())
+        Check ($sdp.Count -eq 3 -and $sdp[0].ParameterType -eq [bool] -and $sdp[1].ParameterType.Name -ceq 'Vec3' -and $sdp[2].ParameterType.Name -ceq 'Vec3') 'SetDragPreview signature is (bool, Vec3, Vec3)'
+    }
+    if ($null -ne $clearDragPreview) {
+        try { [void]$clearDragPreview.Invoke($null, @()); $clearDragOk = $true } catch { $clearDragOk = $false }
+        Check $clearDragOk 'ClearDragPreview is safe to call offline'
+    }
+    $targetDotMatField = $markerType.GetField('_targetDotMaterial', $static)
+    $dragDotMatField = $markerType.GetField('_dragDotMaterial', $static)
+    $dragPreviewActiveField = $markerType.GetField('_dragPreviewActive', $static)
+    Check ($null -ne $targetDotMatField -and $null -ne $dragDotMatField -and $null -ne $dragPreviewActiveField) 'RtsDestinationMarkers keeps red target/drag materials and drag preview state'
+}
+
+$rtsHudType = $asm.GetType('FreeBattleSize.RtsHud', $false)
+Check ($null -ne $rtsHudType) 'RtsHud type exists'
+if ($null -ne $rtsHudType) {
+    $hudUpdateOverloads = @($rtsHudType.GetMethods($static) | Where-Object { $_.Name -ceq 'Update' })
+    $hudUpdate4 = @($hudUpdateOverloads | Where-Object { @($_.GetParameters()).Count -eq 4 })
+    $hudUpdate3 = @($hudUpdateOverloads | Where-Object { @($_.GetParameters()).Count -eq 3 })
+    Check ($hudUpdate3.Count -eq 1 -and $hudUpdate4.Count -eq 1) 'RtsHud.Update has 3-arg and 4-arg (alert) overloads'
+    if ($hudUpdate4.Count -eq 1) {
+        $hup = @($hudUpdate4[0].GetParameters())
+        Check ($hup[0].ParameterType -eq $missionTypeForMarkers -and $hup[1].ParameterType -eq [bool] -and $hup[2].ParameterType -eq [string] -and $hup[3].ParameterType -eq [string]) 'RtsHud.Update 4-arg signature is (Mission, bool, string, string)'
+        try { $hudNullRes = [bool]$hudUpdate4[0].Invoke($null, [object[]]@($null, $false, '', '')); $hudNullOk = ($null -ne $hudNullRes) } catch { $hudNullOk = $false }
+        Check $hudNullOk 'RtsHud.Update 4-arg overload is fail-soft with no active mixin'
+    }
+    if ($null -ne $hudMixinType) {
+        $mixinUpdate4 = @($hudMixinType.GetMethods($instance) | Where-Object { $_.Name -ceq 'UpdateFrom' -and @($_.GetParameters()).Count -eq 4 })
+        Check ($mixinUpdate4.Count -eq 1) 'FbsRtsHudMixin.UpdateFrom has a 4-arg alert overload'
+    }
+}
+
+$markerPatchType = $asm.GetType('FreeBattleSize.RtsFormationMarkerPatch', $false)
+Check ($null -ne $markerPatchType) 'RtsFormationMarkerPatch type exists'
+if ($null -ne $markerPatchType) {
+    $markerInstall = $markerPatchType.GetMethod('TryInstall', $static)
+    Check ($null -ne $markerInstall) 'RtsFormationMarkerPatch.TryInstall(Harmony) exists'
+    if ($null -ne $markerInstall) {
+        $markerInstallParams = @($markerInstall.GetParameters())
+        Check ($markerInstallParams.Count -eq 1 -and $markerInstallParams[0].ParameterType -eq $harmonyType) 'RtsFormationMarkerPatch.TryInstall takes one Harmony argument'
+        $gauntletPath = Join-Path $gameRoot 'Modules\Native\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.GauntletUI.dll'
+        if ([IO.File]::Exists($gauntletPath)) { [void][Reflection.Assembly]::LoadFrom($gauntletPath) }
+        $markerHarmonyId = 'freebattlesize.offline-rts-marker-ui-contract'
+        $markerHarmony = [Activator]::CreateInstance($harmonyType, [object[]]@($markerHarmonyId))
+        $savedMarkerPatched = if ($null -ne $rtsMarkerUiPatchedField) { [bool]$rtsMarkerUiPatchedField.GetValue($null) } else { $false }
+        try {
+            if ($null -ne $rtsMarkerUiPatchedField) { $rtsMarkerUiPatchedField.SetValue($null, $false) }
+            $markerOk = [bool]$markerInstall.Invoke($null, [object[]]@($markerHarmony))
+            Check $markerOk 'RtsFormationMarkerPatch.TryInstall returns true on real game assemblies'
+            if ($null -ne $rtsMarkerUiPatchedField) {
+                Check ([bool]$rtsMarkerUiPatchedField.GetValue($null)) 'TryInstall marks RuntimeState.RtsMarkerUiPatched=true'
+            }
+            $markerUiLog = Get-LogText $log
+            Check ($markerUiLog.Contains('RTS_MARKER_UI_PATCH_OK harmony=' + $markerHarmonyId + ' target=MissionGauntletFormationMarker.OnMissionScreenTick mode=always-on-in-rts protected_targets_untouched=MissionFormationMarkerVM.RefreshFormationMarkers')) 'RTS_MARKER_UI_PATCH_OK records target and the untouched YiGu-protected method'
+
+            $markerViewType = $null
+            foreach ($loadedAsm in [AppDomain]::CurrentDomain.GetAssemblies()) {
+                if ($loadedAsm.GetName().Name -eq 'TaleWorlds.MountAndBlade.GauntletUI') {
+                    $markerViewType = $loadedAsm.GetType('TaleWorlds.MountAndBlade.GauntletUI.Mission.Singleplayer.MissionGauntletFormationMarker', $false)
+                    if ($null -ne $markerViewType) { break }
+                }
+            }
+            Check ($null -ne $markerViewType) 'vanilla MissionGauntletFormationMarker type is loadable for the contract check'
+            if ($null -ne $markerViewType) {
+                $tickMethod = $markerViewType.GetMethod('OnMissionScreenTick', $instance)
+                $tickInfo = if ($null -ne $tickMethod) { $getPatchInfo.Invoke($null, [object[]]@($tickMethod)) } else { $null }
+                $ourMarkerPrefixes = @()
+                if ($null -ne $tickInfo) {
+                    $ourMarkerPrefixes = @($tickInfo.Prefixes | Where-Object { $_.owner -ceq $markerHarmonyId -and $_.PatchMethod.Name -ceq 'Prefix' })
+                }
+                Check ($ourMarkerPrefixes.Count -eq 1) 'Harmony has exactly one RtsFormationMarkerPatch prefix on MissionGauntletFormationMarker.OnMissionScreenTick'
+            }
+            $vmAsmForMarker = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.MountAndBlade.ViewModelCollection' } | Select-Object -First 1
+            if ($null -eq $vmAsmForMarker) { $vmAsmForMarker = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.MountAndBlade.ViewModelCollection.dll')) }
+            $markerVmType = $vmAsmForMarker.GetType('TaleWorlds.MountAndBlade.ViewModelCollection.HUD.FormationMarker.MissionFormationMarkerVM', $true)
+            $refreshMarkersMethod = $markerVmType.GetMethod('RefreshFormationMarkers', $instance)
+            $refreshInfo = $getPatchInfo.Invoke($null, [object[]]@($refreshMarkersMethod))
+            $oursOnRefresh = 0
+            if ($null -ne $refreshInfo) {
+                $oursOnRefresh = @($refreshInfo.Prefixes | Where-Object { $_.owner -ceq $markerHarmonyId }).Count + @($refreshInfo.Postfixes | Where-Object { $_.owner -ceq $markerHarmonyId }).Count
+            }
+            Check ($oursOnRefresh -eq 0) 'RtsFormationMarkerPatch never patches YiGu-protected MissionFormationMarkerVM.RefreshFormationMarkers'
+            $markerPrefixMethod = $markerPatchType.GetMethod('Prefix', $static -bor $instance)
+            Check ($null -ne $markerPrefixMethod) 'RtsFormationMarkerPatch.Prefix exists'
+            if ($null -ne $markerPrefixMethod) {
+                $mpp = @($markerPrefixMethod.GetParameters())
+                Check ($mpp.Count -eq 2 -and $mpp[0].Name -ceq '__instance' -and $mpp[1].Name -ceq 'dt') 'Prefix signature is (object __instance, float dt)'
+                try {
+                    $prefixOpen = [bool]$markerPrefixMethod.Invoke($null, [object[]]@($null, [single]0.016))
+                    Check $prefixOpen 'Prefix fails open when the RTS view is inactive or instance is null'
+                } catch {
+                    Check $false 'Prefix fails open when the RTS view is inactive or instance is null' $_.Exception.Message
+                }
+            }
+        } finally {
+            try { $markerHarmony.UnpatchAll($markerHarmonyId) } catch { }
+            if ($null -ne $rtsMarkerUiPatchedField) { $rtsMarkerUiPatchedField.SetValue($null, $savedMarkerPatched) }
+        }
+    }
+}
+
+if ($null -ne $rtsBehaviorType) {
+    $lmbFields = @('_lmbDown', '_lmbDragging', '_lmbStartPixelX', '_lmbStartPixelY', '_lmbHasStartGround', '_lmbStartGround', '_lmbHasCurrentGround', '_lmbCurrentGround')
+    $missingLmbFields = @($lmbFields | Where-Object { $null -eq $rtsBehaviorType.GetField($_, $instance) })
+    Check ($missingLmbFields.Count -eq 0) 'RtsCameraBehavior keeps left-drag press/drag/ground state fields'
+    $noticeFields = @('_noticeText', '_noticeUntil')
+    $missingNoticeFields = @($noticeFields | Where-Object { $null -eq $rtsBehaviorType.GetField($_, $instance) })
+    Check ($missingNoticeFields.Count -eq 0) 'RtsCameraBehavior keeps notice text/expiry fields for HUD confirmation'
+    $finishLeftDrag = $rtsBehaviorType.GetMethod('FinishLeftDrag', $instance)
+    Check ($null -ne $finishLeftDrag) 'RtsCameraBehavior.FinishLeftDrag exists'
+    if ($null -ne $finishLeftDrag) {
+        $fldParams = @($finishLeftDrag.GetParameters())
+        Check ($fldParams.Count -eq 1 -and $fldParams[0].ParameterType -eq $missionTypeForMarkers) 'FinishLeftDrag signature is (Mission)'
+    }
+    $pickMarker = $rtsBehaviorType.GetMethod('PickFormationMarkerByPixel', $instance)
+    Check ($null -ne $pickMarker) 'RtsCameraBehavior.PickFormationMarkerByPixel exists'
+    if ($null -ne $pickMarker) {
+        $pmp = @($pickMarker.GetParameters())
+        Check ($pmp.Count -eq 4 -and $pmp[0].ParameterType -eq $missionTypeForMarkers -and $pmp[1].ParameterType.Name -ceq 'OrderController' -and $pmp[2].ParameterType -eq [bool] -and $pmp[3].ParameterType.Name -ceq 'Vec2') 'PickFormationMarkerByPixel signature is (Mission, OrderController, bool, Vec2)'
+    }
+    $setNotice = $rtsBehaviorType.GetMethod('SetNotice', $instance)
+    Check ($null -ne $setNotice) 'RtsCameraBehavior.SetNotice exists'
+    if ($null -ne $setNotice) {
+        $snp = @($setNotice.GetParameters())
+        Check ($snp.Count -eq 2 -and $snp[0].ParameterType -eq [string] -and $snp[1].ParameterType -eq [single]) 'SetNotice signature is (string, float)'
+    }
+    $buildAlert = $rtsBehaviorType.GetMethod('BuildAlertText', $instance)
+    Check ($null -ne $buildAlert -and $buildAlert.ReturnType -eq [string]) 'RtsCameraBehavior.BuildAlertText returns string'
+    $windowManagerType = $mbAsm.GetType('TaleWorlds.MountAndBlade.MBWindowManager', $true)
+    Check ($null -ne $windowManagerType.GetMethod('WorldToScreenInsideUsableArea', $static)) 'vanilla MBWindowManager.WorldToScreenInsideUsableArea exists for icon picking'
+    $orderControllerType = $mbAsm.GetType('TaleWorlds.MountAndBlade.OrderController', $true)
+    $setTwoMethods = @($orderControllerType.GetMethods($instance) | Where-Object { $_.Name -ceq 'SetOrderWithTwoPositions' })
+    $orderTypeType = $mbAsm.GetType('TaleWorlds.MountAndBlade.OrderType', $true)
+    Check ($setTwoMethods.Count -ge 1 -and ([Enum]::GetNames($orderTypeType) -contains 'MoveToLineSegment')) 'vanilla SetOrderWithTwoPositions + OrderType.MoveToLineSegment are available for left-drag resize'
+    $formationTypeForDrag = $mbAsm.GetType('TaleWorlds.MountAndBlade.Formation', $true)
+    Check ($null -ne $formationTypeForDrag.GetProperty('CachedMedianPosition', $instance) -and $null -ne $formationTypeForDrag.GetMethod('GetMovementState', $instance)) 'vanilla Formation.CachedMedianPosition/GetMovementState are available for marker feedback'
 }
 
 Write-Host ("RESULT passed=" + $script:Passed + " failed=" + $script:Failed + " testRoot=" + $testRoot)

@@ -151,6 +151,20 @@ namespace FreeBattleSize
         internal const float SlowMotionFactor = 0.25f;
         internal const float PickRadiusNormalized = 0.12f;
         internal const float DragThresholdPixels = 6f;
+        internal const float MarkerPickRadiusNormalized = 0.085f;
+        internal const float MinMarkerPickRadiusPixels = 40f;
+        internal const float MinDragLineLength = 1f;
+
+        internal static float MarkerPickRadiusPixels(float screenHeight)
+        {
+            if (float.IsNaN(screenHeight) || float.IsInfinity(screenHeight) || screenHeight <= 0f)
+            {
+                screenHeight = 1080f;
+            }
+            float pixels = screenHeight * MarkerPickRadiusNormalized;
+            if (pixels < MinMarkerPickRadiusPixels) pixels = MinMarkerPickRadiusPixels;
+            return pixels;
+        }
 
         internal static float ClampRealDelta(float dt)
         {
@@ -310,6 +324,18 @@ namespace FreeBattleSize
         private float _rmbStartPixelX;
         private float _rmbStartPixelY;
 
+        private bool _lmbDown;
+        private bool _lmbDragging;
+        private float _lmbStartPixelX;
+        private float _lmbStartPixelY;
+        private bool _lmbHasStartGround;
+        private Vec3 _lmbStartGround;
+        private bool _lmbHasCurrentGround;
+        private Vec3 _lmbCurrentGround;
+
+        private string _noticeText = "";
+        private float _noticeUntil;
+
         private bool _hasInputFrame;
         private int _lastInputFrame;
         private float _lastInputTime;
@@ -328,6 +354,7 @@ namespace FreeBattleSize
         private static float _nextBoundaryLogTime;
         private static float _nextCameraFrameLogTime;
         private static float _nextCameraFovLogTime;
+        private static float _nextPickMarkerLogTime;
 
         private static readonly FieldInfo FormationMovementOrderField =
             typeof(Formation).GetField("_movementOrder", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -420,8 +447,7 @@ namespace FreeBattleSize
                         else
                         {
                             // Escape menu / another screen / engine pause: ignore input.
-                            _rmbDown = false;
-                            _rmbDragging = false;
+                            ResetMouseInput();
                         }
                         if (_active) UpdateHud(mission);
                     }
@@ -530,8 +556,9 @@ namespace FreeBattleSize
             _active = true;
             _activeInstance = this;
 
-            _rmbDown = false;
-            _rmbDragging = false;
+            ResetMouseInput();
+            _noticeText = "";
+            _noticeUntil = 0f;
             _rtsControlledAgent = null;
             _targetFormation = null;
             _chargeTargets.Clear();
@@ -596,8 +623,8 @@ namespace FreeBattleSize
             {
                 MessageManager.DisplayMultilineMessage(
                     "RTS: F10 退出 | WASD 平移 | 右键拖动/QE 旋转 | 滚轮/空格/Z 高度 | Shift 加速\n"
-                    + "指挥: Backspace/F1-F9 原版指挥界面 | 右键地面移动（绿色方框=目标点） | 右键敌军锁定冲锋（只打该编队）\n"
-                    + "时间: T暂停 [慢速 ]快进 =正常 | G接管士兵并退出视角 | Delete取消选择",
+                    + "指挥: Backspace/F1-F9 原版指挥界面 | 左键拖拽地面=调整站位/宽度 | 右键地面=移动（绿色方框=目标点）\n"
+                    + "锁定冲锋: 右键敌军或头顶图标（红框+连线+提示） | 时间: T暂停 [慢速 ]快进 =正常 | G接管士兵 | Delete取消选择",
                     uint.MaxValue);
             }
             catch
@@ -633,7 +660,7 @@ namespace FreeBattleSize
 
         private void UpdateHud(Mission mission)
         {
-            if (RtsHud.Update(mission, true, BuildTimeStatusText()))
+            if (RtsHud.Update(mission, true, BuildTimeStatusText(), BuildAlertText()))
             {
                 _fallbackHelpAt = 0f;
                 return;
@@ -644,6 +671,40 @@ namespace FreeBattleSize
                 ShowHelp();
                 _fallbackHelpAt = now + 10f;
             }
+        }
+
+        private void SetNotice(string text, float seconds)
+        {
+            _noticeText = text ?? "";
+            _noticeUntil = MBCommon.GetApplicationTime() + (seconds > 0f ? seconds : 0f);
+        }
+
+        private string BuildAlertText()
+        {
+            if (_lmbDragging && _lmbHasStartGround && _lmbHasCurrentGround)
+            {
+                float dx = _lmbCurrentGround.x - _lmbStartGround.x;
+                float dy = _lmbCurrentGround.y - _lmbStartGround.y;
+                float width = (float)Math.Sqrt(dx * dx + dy * dy);
+                return "拖拽站位: 宽 " + width.ToString("F1", CultureInfo.InvariantCulture)
+                    + "m（松开左键下达，方向与拖拽线垂直）";
+            }
+            if (!string.IsNullOrEmpty(_noticeText) && MBCommon.GetApplicationTime() < _noticeUntil)
+            {
+                return _noticeText;
+            }
+            return "";
+        }
+
+        private void ResetMouseInput()
+        {
+            _rmbDown = false;
+            _rmbDragging = false;
+            _lmbDown = false;
+            _lmbDragging = false;
+            _lmbHasStartGround = false;
+            _lmbHasCurrentGround = false;
+            RtsDestinationMarkers.ClearDragPreview();
         }
 
         private void UpdateInput(Mission mission, float dt)
@@ -661,10 +722,9 @@ namespace FreeBattleSize
                         TryOrderChargeFromOrderMenu(mission);
                     }
                 }
-                // Never leave a right-button press pending across a menu/pause;
+                // Never leave a mouse-button press pending across a menu/pause;
                 // otherwise releasing it later would fire an unintended order.
-                _rmbDown = false;
-                _rmbDragging = false;
+                ResetMouseInput();
                 return;
             }
             float step = dt;
@@ -742,8 +802,121 @@ namespace FreeBattleSize
             float scroll = TWInput.DeltaMouseScroll;
             if (scroll != 0f) _distance = RtsCameraMath.DistanceAfterScroll(_distance, scroll);
 
-            if (TWInput.IsKeyPressed(InputKey.LeftMouseButton)) HandleLeftClick(mission);
+            bool lmbDown = TWInput.IsKeyDown(InputKey.LeftMouseButton);
+            if (TWInput.IsKeyPressed(InputKey.LeftMouseButton))
+            {
+                _lmbDown = true;
+                _lmbDragging = false;
+                Vec2 mp = TWInput.MousePositionPixel;
+                _lmbStartPixelX = mp.x;
+                _lmbStartPixelY = mp.y;
+                Vec3 startGround;
+                _lmbHasStartGround = PickGround(mission, _screen, TWInput.MousePositionRanged, out startGround);
+                _lmbStartGround = startGround;
+                _lmbCurrentGround = startGround;
+                _lmbHasCurrentGround = _lmbHasStartGround;
+            }
+            else if (_lmbDown && !lmbDown)
+            {
+                bool wasDragging = _lmbDragging;
+                _lmbDown = false;
+                _lmbDragging = false;
+                RtsDestinationMarkers.ClearDragPreview();
+                if (wasDragging) FinishLeftDrag(mission);
+                else HandleLeftClick(mission);
+            }
+            else if (_lmbDown && lmbDown)
+            {
+                Vec2 mp = TWInput.MousePositionPixel;
+                float dx = mp.x - _lmbStartPixelX;
+                float dy = mp.y - _lmbStartPixelY;
+                if (!_lmbDragging && (dx * dx + dy * dy) >= RtsCommandMath.DragThresholdPixels * RtsCommandMath.DragThresholdPixels)
+                {
+                    OrderController dragOc = GetOrderController(mission);
+                    if (dragOc != null && dragOc.SelectedFormations.Count > 0 && _lmbHasStartGround)
+                    {
+                        _lmbDragging = true;
+                    }
+                }
+                if (_lmbDragging)
+                {
+                    Vec3 currentGround;
+                    if (PickGround(mission, _screen, TWInput.MousePositionRanged, out currentGround))
+                    {
+                        _lmbCurrentGround = currentGround;
+                        _lmbHasCurrentGround = true;
+                    }
+                    if (_lmbHasCurrentGround)
+                    {
+                        RtsDestinationMarkers.SetDragPreview(true, _lmbStartGround, _lmbCurrentGround);
+                    }
+                }
+            }
             if (TWInput.IsKeyPressed(InputKey.MiddleMouseButton)) HandleMiddleClick(mission);
+        }
+
+        private void FinishLeftDrag(Mission mission)
+        {
+            if (!_lmbHasStartGround) return;
+            OrderController oc = GetOrderController(mission);
+            if (oc == null || oc.SelectedFormations.Count == 0) return;
+            Vec2 mouse = TWInput.MousePositionRanged;
+            Vec3 endGround;
+            if (!PickGround(mission, _screen, mouse, out endGround))
+            {
+                if (!_lmbHasCurrentGround)
+                {
+                    Notify("RTS: 无效的拖拽位置");
+                    RuntimeState.Log("RTS_ORDER_REJECTED reason=drag-no-ground");
+                    return;
+                }
+                endGround = _lmbCurrentGround;
+            }
+            float dx = endGround.x - _lmbStartGround.x;
+            float dy = endGround.y - _lmbStartGround.y;
+            float length = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (length < RtsCommandMath.MinDragLineLength)
+            {
+                HandleLeftClick(mission);
+                return;
+            }
+            try
+            {
+                WorldPosition startWp = new WorldPosition(mission.Scene, UIntPtr.Zero, _lmbStartGround, false);
+                WorldPosition endWp = new WorldPosition(mission.Scene, UIntPtr.Zero, endGround, false);
+                _targetFormation = null;
+                ClearChargeTargetsForSelected(oc);
+                oc.SetOrderWithTwoPositions(OrderType.MoveToLineSegment, startWp, endWp);
+                float appliedWidth = length;
+                try
+                {
+                    if (oc.SelectedFormations.Count > 0 && oc.SelectedFormations[0] != null
+                        && oc.SelectedFormations[0].Width > 0.1f)
+                    {
+                        appliedWidth = oc.SelectedFormations[0].Width;
+                    }
+                }
+                catch
+                {
+                }
+                RefreshHighlights(mission);
+                SetNotice("拖拽站位: 宽 " + appliedWidth.ToString("F1", CultureInfo.InvariantCulture)
+                    + "m -> " + FormatSelection(oc), 4f);
+                Notify("RTS 拖拽站位/宽度 " + appliedWidth.ToString("F1", CultureInfo.InvariantCulture)
+                    + "m：" + FormatSelection(oc));
+                RuntimeState.Log("RTS_ORDER type=move_line width=" + length.ToString("F1", CultureInfo.InvariantCulture)
+                    + " applied_width=" + appliedWidth.ToString("F1", CultureInfo.InvariantCulture)
+                    + " start_x=" + _lmbStartGround.x.ToString("F1", CultureInfo.InvariantCulture)
+                    + " start_y=" + _lmbStartGround.y.ToString("F1", CultureInfo.InvariantCulture)
+                    + " end_x=" + endGround.x.ToString("F1", CultureInfo.InvariantCulture)
+                    + " end_y=" + endGround.y.ToString("F1", CultureInfo.InvariantCulture)
+                    + " selected=" + FormatSelection(oc));
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_ORDER_ERROR", ex);
+                Notify("RTS: 下达拖拽站位命令失败");
+            }
         }
 
         private void HandleLeftClick(Mission mission)
@@ -816,10 +989,17 @@ namespace FreeBattleSize
         private void TryOrderChargeFromOrderMenu(Mission mission)
         {
             if (mission == null || _screen == null || !mission.IsOrderMenuOpen || mission.IsTransferMenuOpen) return;
-            OrderController oc = GetOrderController(mission);
-            if (oc == null || oc.SelectedFormations.Count == 0) return;
             Formation enemyFormation = PickEnemyFormationForCursor(mission, TWInput.MousePositionRanged);
             if (enemyFormation == null) return;
+            OrderController oc = GetOrderController(mission);
+            if (oc == null || oc.SelectedFormations.Count == 0)
+            {
+                SetNotice("未选择编队：请先用 1-8 或兵牌选择要冲锋的编队", 4f);
+                Notify("RTS: 请先选择编队（左键或 1-8）");
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=no-selection source=order-menu target="
+                    + ((int)enemyFormation.FormationIndex).ToString(CultureInfo.InvariantCulture));
+                return;
+            }
             IssueChargeWithTarget(mission, oc, enemyFormation);
             RtsOrderUi.Close(mission);
         }
@@ -901,8 +1081,13 @@ namespace FreeBattleSize
                     }
                 }
                 RefreshHighlights(mission);
-                Notify("RTS 锁定冲锋 -> " + RtsCommandMath.FormationLabel((int)enemyFormation.FormationIndex) + "：" + FormatSelection(oc));
+                string targetLabel = RtsCommandMath.FormationLabel((int)enemyFormation.FormationIndex)
+                    + "(" + enemyFormation.CountOfUnits.ToString(CultureInfo.InvariantCulture) + ")";
+                SetNotice("锁定冲锋: " + FormatSelection(oc) + " -> " + targetLabel
+                    + "（红框/连线标记目标，只打该编队直到歼灭）", 6f);
+                Notify("RTS 锁定冲锋 -> " + targetLabel + "：" + FormatSelection(oc));
                 RuntimeState.Log("RTS_ORDER type=charge_target target=" + ((int)enemyFormation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                    + " target_count=" + enemyFormation.CountOfUnits.ToString(CultureInfo.InvariantCulture)
                     + " locked=ChargeToTarget selected=" + FormatSelection(oc));
             }
             catch (Exception ex)
@@ -1801,6 +1986,8 @@ namespace FreeBattleSize
         private Formation PickFormationByScreen(Mission mission, OrderController oc, bool playerTeam, Vec2 mouse)
         {
             if (mission == null || _screen == null || _screen.SceneView == null || mission.PlayerTeam == null) return null;
+            Formation markerHit = PickFormationMarkerByPixel(mission, oc, playerTeam, TWInput.MousePositionPixel);
+            if (markerHit != null) return markerHit;
             float aspect = Screen.RealScreenResolutionHeight > 0.01f
                 ? Screen.RealScreenResolutionWidth / Screen.RealScreenResolutionHeight
                 : 1.7777778f;
@@ -1833,6 +2020,92 @@ namespace FreeBattleSize
                 }
             }
             return best;
+        }
+
+        private Formation PickFormationMarkerByPixel(Mission mission, OrderController oc, bool playerTeam, Vec2 mousePixel)
+        {
+            if (mission == null || _screen == null || mission.PlayerTeam == null) return null;
+            try
+            {
+                Camera activeCamera = _screen.CustomCamera ?? _screen.CombatCamera;
+                if (activeCamera == null) return null;
+                float radius = RtsCommandMath.MarkerPickRadiusPixels(Screen.RealScreenResolutionHeight);
+                float bestDistanceSquared = radius * radius;
+                Formation best = null;
+                if (playerTeam)
+                {
+                    Team team = mission.PlayerTeam;
+                    for (int i = 0; i < team.FormationsIncludingEmpty.Count; i++)
+                    {
+                        Formation f = team.FormationsIncludingEmpty[i];
+                        if (f == null || f.CountOfUnits <= 0) continue;
+                        if (oc != null && !oc.IsFormationSelectable(f)) continue;
+                        ConsiderFormationMarkerPixel(mission, activeCamera, f, mousePixel, ref best, ref bestDistanceSquared);
+                    }
+                }
+                else
+                {
+                    foreach (Team team in mission.Teams)
+                    {
+                        if (team == null || !team.IsEnemyOf(mission.PlayerTeam)) continue;
+                        for (int i = 0; i < team.FormationsIncludingEmpty.Count; i++)
+                        {
+                            Formation f = team.FormationsIncludingEmpty[i];
+                            if (f == null || f.CountOfUnits <= 0) continue;
+                            ConsiderFormationMarkerPixel(mission, activeCamera, f, mousePixel, ref best, ref bestDistanceSquared);
+                        }
+                    }
+                }
+                return best;
+            }
+            catch (Exception ex)
+            {
+                float now = MBCommon.GetApplicationTime();
+                if (now >= _nextPickMarkerLogTime)
+                {
+                    _nextPickMarkerLogTime = now + 5f;
+                    RuntimeState.LogException("RTS_PICK_MARKER_ERROR", ex);
+                }
+                return null;
+            }
+        }
+
+        private void ConsiderFormationMarkerPixel(Mission mission, Camera activeCamera, Formation formation,
+            Vec2 mousePixel, ref Formation best, ref float bestDistanceSquared)
+        {
+            try
+            {
+                Vec3 anchor;
+                WorldPosition median = formation.CachedMedianPosition;
+                if (median.IsValid)
+                {
+                    Vec3 ground = median.GetGroundVec3();
+                    anchor = new Vec3(ground.x, ground.y, ground.z + 3f, -1f);
+                }
+                else
+                {
+                    Vec2 pos = formation.CurrentPosition;
+                    float z = TerrainZ(mission, pos.x, pos.y, _focusZ);
+                    anchor = new Vec3(pos.x, pos.y, z + 3f, -1f);
+                }
+                float sx = 0f;
+                float sy = 0f;
+                float w = 0f;
+                MBWindowManager.WorldToScreenInsideUsableArea(activeCamera, anchor, ref sx, ref sy, ref w);
+                if (w <= 0f || float.IsNaN(sx) || float.IsNaN(sy)
+                    || float.IsInfinity(sx) || float.IsInfinity(sy)) return;
+                float dx = sx - mousePixel.x;
+                float dy = sy - mousePixel.y;
+                float distanceSquared = dx * dx + dy * dy;
+                if (distanceSquared < bestDistanceSquared)
+                {
+                    bestDistanceSquared = distanceSquared;
+                    best = formation;
+                }
+            }
+            catch
+            {
+            }
         }
 
         private void ConsiderFormationForScreenPick(Mission mission, Formation formation, Vec2 mouse,
@@ -1891,6 +2164,23 @@ namespace FreeBattleSize
                 float centerZ = TerrainZ(mission, center.x, center.y, _focusZ);
                 ConsiderAnchorForScreenPick(formation, new Vec3(center.x, center.y, centerZ + 1.2f, -1f),
                     mouse, aspect, ref best, ref bestDistanceSquared);
+                // Use the same 3m-high anchor as the vanilla overhead formation
+                // marker so clicking the icon targets the formation even when the
+                // median position differs from CurrentPosition.
+                try
+                {
+                    WorldPosition median = formation.CachedMedianPosition;
+                    if (median.IsValid)
+                    {
+                        Vec3 medianGround = median.GetGroundVec3();
+                        ConsiderAnchorForScreenPick(formation,
+                            new Vec3(medianGround.x, medianGround.y, medianGround.z + 3f, -1f),
+                            mouse, aspect, ref best, ref bestDistanceSquared);
+                    }
+                }
+                catch
+                {
+                }
                 // Sample the four current footprint corners so a click anywhere in
                 // a wide/deep enemy formation also targets it.
                 Vec2 dir = formation.Direction;
@@ -1938,6 +2228,8 @@ namespace FreeBattleSize
             if (mission == null || _screen == null || _screen.SceneView == null || mission.PlayerTeam == null) return null;
             Agent picked = PickAgent(mission, _screen, mouse);
             if (picked != null && IsEnemyHuman(mission, picked) && picked.Formation != null) return picked.Formation;
+            Formation markerFormation = PickFormationMarkerByPixel(mission, null, false, TWInput.MousePositionPixel);
+            if (markerFormation != null) return markerFormation;
             float aspect = Screen.RealScreenResolutionHeight > 0.01f
                 ? Screen.RealScreenResolutionWidth / Screen.RealScreenResolutionHeight
                 : RtsCameraMath.DefaultAspect;
@@ -2074,8 +2366,9 @@ namespace FreeBattleSize
             if (!_active) return;
             _active = false;
             if (ReferenceEquals(_activeInstance, this)) _activeInstance = null;
-            _rmbDown = false;
-            _rmbDragging = false;
+            ResetMouseInput();
+            _noticeText = "";
+            _noticeUntil = 0f;
             RtsOrderUi.Close(mission);
             RtsOrderUi.Update(mission, false);
             RtsOrderUiPatch.ResetScope();
@@ -2167,8 +2460,9 @@ namespace FreeBattleSize
             bool wasActive = _active;
             _active = false;
             if (ReferenceEquals(_activeInstance, this)) _activeInstance = null;
-            _rmbDown = false;
-            _rmbDragging = false;
+            ResetMouseInput();
+            _noticeText = "";
+            _noticeUntil = 0f;
             RtsOrderUiPatch.ResetScope();
             RtsHud.Update(null, false, "");
             RtsDestinationMarkers.Reset(Mission.Current);

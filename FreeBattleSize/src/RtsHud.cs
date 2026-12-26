@@ -9,6 +9,7 @@ using HarmonyLib;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
+using TaleWorlds.MountAndBlade.View.MissionViews;
 using TaleWorlds.MountAndBlade.ViewModelCollection.HUD.FormationMarker;
 using TaleWorlds.MountAndBlade.ViewModelCollection.Order;
 using TaleWorlds.ScreenSystem;
@@ -114,6 +115,7 @@ namespace FreeBattleSize
         private string _fbsRtsHintLine4 = "";
         private string _fbsRtsHintLine5 = "";
         private string _fbsRtsStatusText = "";
+        private string _fbsRtsAlertText = "";
         private MBBindingList<FbsRtsHudCardVM> _fbsRtsCards = new MBBindingList<FbsRtsHudCardVM>();
 
         public FbsRtsHudMixin(MissionFormationMarkerVM vm) : base(vm)
@@ -184,6 +186,13 @@ namespace FreeBattleSize
         }
 
         [DataSourceProperty]
+        public string FbsRtsAlertText
+        {
+            get { return _fbsRtsAlertText; }
+            set { SetField(ref _fbsRtsAlertText, value, "FbsRtsAlertText"); }
+        }
+
+        [DataSourceProperty]
         public MBBindingList<FbsRtsHudCardVM> FbsRtsCards
         {
             get { return _fbsRtsCards; }
@@ -200,15 +209,21 @@ namespace FreeBattleSize
         private void SetHintLines()
         {
             FbsRtsHintLine1 = "RTS  F10退出  WASD移动  右键拖动/QE旋转  滚轮/空格/Z高度  Shift加速";
-            FbsRtsHintLine2 = "指挥  Backspace/F1-F9 打开原版指挥界面  1-8选编队(Ctrl加选)  0全选";
-            FbsRtsHintLine3 = "快速  右键地面移动(移动时显示目标框)  右键敌军锁定冲锋  G接管士兵  Delete取消选择";
+            FbsRtsHintLine2 = "指挥  Backspace/F1-F9 原版指挥界面  1-8选编队(Ctrl加选)  0全选  Delete取消  G接管士兵";
+            FbsRtsHintLine3 = "指令  左键拖拽地面=调整站位/宽度  右键地面移动(绿框目标点)  右键敌军或头顶图标=锁定冲锋";
             FbsRtsHintLine4 = "时间  T暂停  [慢速0.25x  ]快进10x  =正常（暂停时镜头/指挥可用）";
-            FbsRtsHintLine5 = "阵亡后自动接管同编队友军继续指挥；F10退出后直接控制该继任者";
+            FbsRtsHintLine5 = "头顶编队图标常驻显示(无需Alt)；锁定冲锋显示红框/连线和提示；阵亡后自动接管同编队友军";
         }
 
         internal void UpdateFrom(Mission mission, bool visible, string timeStatus)
         {
+            UpdateFrom(mission, visible, timeStatus, "");
+        }
+
+        internal void UpdateFrom(Mission mission, bool visible, string timeStatus, string alertText)
+        {
             FbsRtsHudVisible = visible;
+            FbsRtsAlertText = visible ? (alertText ?? "") : "";
             if (!visible) return;
 
             Team team = mission != null ? mission.PlayerTeam : null;
@@ -383,6 +398,10 @@ namespace FreeBattleSize
                 + "</ListPanel>"
                 + "</Children>"
                 + "</Widget>"
+                + "<TextWidget WidthSizePolicy=\"CoverChildren\" HeightSizePolicy=\"CoverChildren\""
+                + " HorizontalAlignment=\"Center\" VerticalAlignment=\"Top\" MarginTop=\"190\""
+                + " Brush=\"Order.Troop.CountText\" Brush.FontSize=\"30\" Text=\"@FbsRtsAlertText\""
+                + " DoNotAcceptEvents=\"true\" />"
                 + "</Children>"
                 + "</Widget>");
             return document.DocumentElement;
@@ -393,17 +412,201 @@ namespace FreeBattleSize
     {
         internal static bool Update(Mission mission, bool visible, string timeStatus)
         {
+            return Update(mission, visible, timeStatus, "");
+        }
+
+        internal static bool Update(Mission mission, bool visible, string timeStatus, string alertText)
+        {
             FbsRtsHudMixin mixin = FbsRtsHudMixin.Current;
             if (mixin == null) return false;
             try
             {
-                mixin.UpdateFrom(mission, visible, timeStatus);
+                mixin.UpdateFrom(mission, visible, timeStatus, alertText);
                 return true;
             }
             catch (Exception ex)
             {
                 RuntimeState.LogException("RTS_HUD_UPDATE_ERROR", ex);
                 return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// v0.2.23 always-on overhead formation markers while the RTS view is active.
+    /// Vanilla MissionGauntletFormationMarker only enables MissionFormationMarkerVM
+    /// while the LeftAlt "show indicators" key or the order menu is held. This
+    /// fail-open prefix skips the view tick in RTS mode and runs its logic with
+    /// IsEnabled forced true, so the top-down view always shows formation icons
+    /// without touching YiGu-protected MissionFormationMarkerVM.RefreshFormationMarkers
+    /// (the view still calls RefreshFormationMarkers normally, keeping YiGu's patch).
+    /// </summary>
+    internal static class RtsFormationMarkerPatch
+    {
+        private const string ViewTypeName =
+            "TaleWorlds.MountAndBlade.GauntletUI.Mission.Singleplayer.MissionGauntletFormationMarker";
+
+        private static FieldInfo _dataSourceField;
+        private static FieldInfo _formationTargetHandlerField;
+        private static FieldInfo _showDistanceTextsField;
+        private static FieldInfo _fadeOutTimerField;
+        private static PropertyInfo _isViewCreatedProperty;
+        private static MethodInfo _refreshTargetPropertiesMethod;
+        private static MethodInfo _updateMarkerPositionsMethod;
+        private static float _nextErrorLogTime;
+        private static bool _deferredLogged;
+
+        internal static bool TryInstall(Harmony harmony)
+        {
+            if (RuntimeState.RtsMarkerUiPatched) return true;
+            try
+            {
+                if (harmony == null) throw new ArgumentNullException("harmony");
+                Type viewType = FindViewType();
+                if (viewType == null)
+                {
+                    if (!_deferredLogged)
+                    {
+                        _deferredLogged = true;
+                        RuntimeState.Log("RTS_MARKER_UI_PATCH_DEFERRED reason=view-type-not-found");
+                    }
+                    return false;
+                }
+                MethodInfo tick = viewType.GetMethod("OnMissionScreenTick",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                FieldInfo dataSource = viewType.GetField("_dataSource",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                PropertyInfo isViewCreated = viewType.GetProperty("IsViewCreated",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                MethodInfo refreshTargets = viewType.GetMethod("RefreshTargetProperties",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                MethodInfo updatePositions = viewType.GetMethod("UpdateMarkerPositions",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                MethodInfo prefix = typeof(RtsFormationMarkerPatch).GetMethod("Prefix",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                if (tick == null || dataSource == null || isViewCreated == null
+                    || refreshTargets == null || updatePositions == null || prefix == null)
+                {
+                    if (!_deferredLogged)
+                    {
+                        _deferredLogged = true;
+                        RuntimeState.Log("RTS_MARKER_UI_PATCH_DEFERRED reason=method-or-field-not-found");
+                    }
+                    return false;
+                }
+                _dataSourceField = dataSource;
+                _formationTargetHandlerField = viewType.GetField("_formationTargetHandler",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                _showDistanceTextsField = viewType.GetField("_showDistanceTexts",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                _fadeOutTimerField = viewType.GetField("_fadeOutTimer",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                _isViewCreatedProperty = isViewCreated;
+                _refreshTargetPropertiesMethod = refreshTargets;
+                _updateMarkerPositionsMethod = updatePositions;
+                harmony.Patch(tick, prefix: new HarmonyMethod(prefix));
+                RuntimeState.RtsMarkerUiPatched = true;
+                RuntimeState.Log("RTS_MARKER_UI_PATCH_OK harmony=" + harmony.Id
+                    + " target=MissionGauntletFormationMarker.OnMissionScreenTick mode=always-on-in-rts"
+                    + " protected_targets_untouched=MissionFormationMarkerVM.RefreshFormationMarkers");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.RtsMarkerUiPatched = false;
+                RuntimeState.LogException("RTS_MARKER_UI_PATCH_FAILED", ex);
+                return false;
+            }
+        }
+
+        private static Type FindViewType()
+        {
+            try
+            {
+                Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+                for (int i = 0; i < assemblies.Length; i++)
+                {
+                    try
+                    {
+                        Type loaded = assemblies[i].GetType(ViewTypeName, false);
+                        if (loaded != null) return loaded;
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            catch
+            {
+            }
+            try
+            {
+                Type type = Type.GetType(ViewTypeName + ", TaleWorlds.MountAndBlade.GauntletUI", false);
+                if (type != null) return type;
+            }
+            catch
+            {
+            }
+            try
+            {
+                return Assembly.Load("TaleWorlds.MountAndBlade.GauntletUI").GetType(ViewTypeName, false);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool Prefix(MissionView __instance, float dt)
+        {
+            if (!RuntimeState.Enabled || !RuntimeState.RtsCameraEnabled
+                || !RuntimeState.RtsMarkerUiPatched || !RtsCameraBehavior.IsRtsViewActive)
+            {
+                return true;
+            }
+            try
+            {
+                if (__instance == null || _dataSourceField == null) return true;
+                if (_isViewCreatedProperty != null && !(bool)_isViewCreatedProperty.GetValue(__instance, null))
+                {
+                    return true;
+                }
+                if (BannerlordConfig.HideBattleUI) return true;
+                Mission mission = Mission.Current;
+                if (mission == null) return true;
+                MissionFormationMarkerVM dataSource = _dataSourceField.GetValue(__instance) as MissionFormationMarkerVM;
+                if (dataSource == null) return true;
+                dataSource.IsEnabled = true;
+                object targetHandler = _formationTargetHandlerField != null
+                    ? _formationTargetHandlerField.GetValue(__instance) : null;
+                dataSource.IsFormationTargetRelevant = targetHandler != null && mission.IsOrderMenuOpen;
+                bool showDistanceTexts = _showDistanceTextsField != null
+                    && (bool)_showDistanceTextsField.GetValue(__instance);
+                dataSource.ShowDistanceTexts = showDistanceTexts;
+                dataSource.RefreshFormationMarkers();
+                if (_refreshTargetPropertiesMethod != null)
+                {
+                    _refreshTargetPropertiesMethod.Invoke(__instance, null);
+                }
+                if (_updateMarkerPositionsMethod != null)
+                {
+                    _updateMarkerPositionsMethod.Invoke(__instance, null);
+                }
+                if (_fadeOutTimerField != null)
+                {
+                    _fadeOutTimerField.SetValue(__instance, 2f);
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                float now = MBCommon.GetApplicationTime();
+                if (now >= _nextErrorLogTime)
+                {
+                    _nextErrorLogTime = now + 5f;
+                    RuntimeState.LogException("RTS_MARKER_UI_ERROR", ex);
+                }
+                return true;
             }
         }
     }

@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "yigupluspatch/0.2.22-rts-farclip-charge-fixes";
+        internal const string Version = "yigupluspatch/0.2.23-rts-marker-drag-charge-feedback";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -65,11 +65,13 @@ namespace FreeBattleSize
         internal static bool ClanArmyJoinBlockEnabled = true;
         internal static bool ClanArmyJoinBlockPatched;
         // RTS 自由视角与指挥: F10 toggles the top-down free camera via vanilla
-        // MissionScreen.CustomCamera. The camera itself uses no Harmony patches;
-        // RtsOrderUiPatch adds a narrow fail-open scope patch so the vanilla order
-        // interface can open while the AI controls the main character.
+        // MissionScreen.CustomCamera. RtsOrderUiPatch adds a narrow fail-open scope
+        // patch so the vanilla order interface can open while the AI controls the
+        // main character; RtsFormationMarkerPatch keeps the vanilla overhead formation
+        // markers visible without holding Alt while the RTS view is active.
         internal static bool RtsCameraEnabled = true;
         internal static bool RtsOrderUiPatched;
+        internal static bool RtsMarkerUiPatched;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -99,6 +101,7 @@ namespace FreeBattleSize
             ClanArmyJoinBlockPatched = false;
             RtsCameraEnabled = true;
             RtsOrderUiPatched = false;
+            RtsMarkerUiPatched = false;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
@@ -242,7 +245,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.2.22 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.2.23 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -279,12 +282,14 @@ namespace FreeBattleSize
                 + "clan_army_join_block_enabled=true\r\n"
                 + "# RTS free camera + command/takeover/time control: press F10 in a battle to toggle.\r\n"
                 + "# Camera: WASD pan, RMB drag or Q/E rotate, wheel/Space/Z altitude, Shift faster; kept inside mission boundaries with a 12500m far clip.\r\n"
+                + "# Overhead formation icons stay visible in RTS view without holding Alt; LMB drag on ground resizes formation footprint/standing line.\r\n"
                 + "# Command: Backspace or F1-F9 opens the vanilla order interface (mouse enabled, persistent troop cards);\r\n"
-                + "# 1-8/LMB select formation, 0 all, Delete clear; RMB ground = move (target box shows only while moving, hides on arrival);\r\n"
-                + "# RMB enemy = locked charge (also works with the order interface open; only charges that formation until destroyed); G take control.\r\n"
+                + "# 1-8/LMB select formation (LMB drag adjusts position/width), 0 all, Delete clear; RMB ground = move (target box shows only while moving, hides on arrival);\r\n"
+                + "# RMB enemy or enemy formation icon = locked charge with red target box/link and HUD confirmation\r\n"
+                + "# (also works with the order interface open; only charges that formation until destroyed); G take control.\r\n"
                 + "# Time: T pause, [ slow motion, ] fast forward, = normal. Your character is AI-controlled;\r\n"
                 + "# if they fall, a same-formation ally is taken over automatically while in RTS view.\r\n"
-                + "# Camera: vanilla MissionScreen.CustomCamera. Order UI: one fail-open Harmony scope patch (no YiGu-protected target).\r\n"
+                + "# Camera: vanilla MissionScreen.CustomCamera. Order UI + always-on markers: fail-open Harmony patches (no YiGu-protected target).\r\n"
                 + "# No restart needed.\r\n"
                 + "rts_camera_enabled=true\r\n";
         }
@@ -941,12 +946,50 @@ namespace FreeBattleSize
     public class FreeBattleSizeSubModule : MBSubModuleBase
     {
         private Harmony _harmony;
+        private static bool _unhandledHandlerInstalled;
+
+        private static void InstallUnhandledExceptionLogging()
+        {
+            if (_unhandledHandlerInstalled) return;
+            try
+            {
+                AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
+                _unhandledHandlerInstalled = true;
+            }
+            catch
+            {
+            }
+        }
+
+        private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
+        {
+            try
+            {
+                Exception ex = args != null ? args.ExceptionObject as Exception : null;
+                if (ex != null)
+                {
+                    RuntimeState.LogException("UNHANDLED_EXCEPTION terminating="
+                        + ((args != null && args.IsTerminating) ? "true" : "false"), ex);
+                }
+                else
+                {
+                    object value = args != null ? args.ExceptionObject : null;
+                    RuntimeState.Log("UNHANDLED_EXCEPTION terminating="
+                        + ((args != null && args.IsTerminating) ? "true" : "false")
+                        + " object=" + (value != null ? value.GetType().FullName : "null"));
+                }
+            }
+            catch
+            {
+            }
+        }
 
         protected override void OnSubModuleLoad()
         {
             base.OnSubModuleLoad();
             try
             {
+                InstallUnhandledExceptionLogging();
                 RuntimeState.LoadConfig();
                 RuntimeState.Log("SUBMODULE_LOAD version=" + RuntimeState.Version + " pid="
                     + System.Diagnostics.Process.GetCurrentProcess().Id
@@ -1012,6 +1055,11 @@ namespace FreeBattleSize
                 // Optional and independently fail-soft: enables the vanilla order
                 // interface while the RTS camera has handed the character to AI.
                 RtsOrderUiPatch.TryInstall(_harmony);
+                // Optional and independently fail-soft: keeps the vanilla overhead
+                // formation markers visible without holding Alt in RTS view. If the
+                // GauntletUI assembly is not loaded yet, OnMissionBehaviorInitialize
+                // retries the install once a mission starts.
+                RtsFormationMarkerPatch.TryInstall(_harmony);
                 // Optional and independently fail-soft: a failed UIExtenderEx setup
                 // only hides the remote-talk button; the config flag keeps working.
                 RemoteTalkUi.TryRegister();
@@ -1026,6 +1074,7 @@ namespace FreeBattleSize
                 RuntimeState.AgentSlotBudgetPatched = false;
                 RuntimeState.ClanArmyJoinBlockPatched = false;
                 RuntimeState.RtsOrderUiPatched = false;
+                RuntimeState.RtsMarkerUiPatched = false;
                 RuntimeState.LogException("PATCH_FAILED_DISABLED", ex);
             }
         }
@@ -1079,7 +1128,16 @@ namespace FreeBattleSize
             MountDeathPatches.Reset();
             AgentSlotBudgetPatches.Reset();
             RidingCapPatches.Reset();
-            base.OnSubModuleUnloaded();
+            try
+            {
+                base.OnSubModuleUnloaded();
+            }
+            finally
+            {
+                RuntimeState.RtsOrderUiPatched = false;
+                RuntimeState.RtsMarkerUiPatched = false;
+                RuntimeState.Log("SUBMODULE_UNLOAD_COMPLETE");
+            }
         }
 
         protected override void OnBeforeInitialModuleScreenSetAsRoot()
@@ -1119,6 +1177,11 @@ namespace FreeBattleSize
         public override void OnMissionBehaviorInitialize(Mission mission)
         {
             base.OnMissionBehaviorInitialize(mission);
+            if (RuntimeState.Enabled && RuntimeState.Patched && RuntimeState.RtsCameraEnabled
+                && !RuntimeState.RtsMarkerUiPatched && _harmony != null)
+            {
+                RtsFormationMarkerPatch.TryInstall(_harmony);
+            }
             if (RuntimeState.Enabled && RuntimeState.Patched && mission != null)
             {
                 try
