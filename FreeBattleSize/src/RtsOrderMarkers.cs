@@ -19,7 +19,7 @@ namespace FreeBattleSize
         internal const float MarkerHeightOffset = 1.0f;
         internal const float DotSpacing = 1.5f;
         internal const float PathSpacing = 2.5f;
-        internal const float ArrivedDistance = 2.5f;
+        internal const float ArrivedDistance = 1.5f;
         internal const int MaxDotsPerFormation = 180;
         internal const int MaxPathDotsPerFormation = 80;
 
@@ -105,10 +105,15 @@ namespace FreeBattleSize
                     if (formation.GetMovementState() != MovementOrder.MovementStateEnum.Hold) continue;
 
                     Vec2 orderPos = formation.OrderPosition;
-                    Vec2 current = formation.CachedAveragePosition;
-                    float ddx = orderPos.x - current.x;
-                    float ddy = orderPos.y - current.y;
+                    // CurrentPosition is the formation's order-reference point in
+                    // world space (offset-compensated equivalent of OrderPosition),
+                    // so the arrival test is not fooled by deep formations whose
+                    // average position sits several metres behind OrderPosition.
+                    Vec2 currentReference = formation.CurrentPosition;
+                    float ddx = orderPos.x - currentReference.x;
+                    float ddy = orderPos.y - currentReference.y;
                     if (ddx * ddx + ddy * ddy <= RtsMarkerMath.ArrivedDistance * RtsMarkerMath.ArrivedDistance) continue;
+                    Vec2 current = formation.CachedAveragePosition;
 
                     bool selected = false;
                     try { selected = orderController.IsFormationListening(formation); } catch { }

@@ -201,7 +201,7 @@ namespace FreeBattleSize
         {
             FbsRtsHintLine1 = "RTS  F10退出  WASD移动  右键拖动/QE旋转  滚轮/空格/Z高度  Shift加速";
             FbsRtsHintLine2 = "指挥  Backspace/F1-F9 打开原版指挥界面  1-8选编队(Ctrl加选)  0全选";
-            FbsRtsHintLine3 = "快速  右键地面移动(方框=目标点)  右键敌军锁定冲锋  G接管士兵  Delete取消选择";
+            FbsRtsHintLine3 = "快速  右键地面移动(移动时显示目标框)  右键敌军锁定冲锋  G接管士兵  Delete取消选择";
             FbsRtsHintLine4 = "时间  T暂停  [慢速0.25x  ]快进10x  =正常（暂停时镜头/指挥可用）";
             FbsRtsHintLine5 = "阵亡后自动接管同编队友军继续指挥；F10退出后直接控制该继任者";
         }

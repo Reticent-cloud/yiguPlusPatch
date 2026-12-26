@@ -40,6 +40,15 @@ namespace FreeBattleSize
         internal const float PanSpeedPerDistance = 0.22f;
         internal const float ShiftMultiplier = 3.5f;
         internal const float VerticalSpeed = 30f;
+        // MissionScreen only re-applies FOV/near/far to a CustomCamera when its
+        // own zoom amount is non-zero, so the RTS camera must set its projection
+        // itself. The vanilla third-person camera uses a 12500m far plane; with a
+        // tiny default far plane far terrain nodes and agents were clipped, which
+        // left the map edge looking like a blue void.
+        internal const float FieldOfViewDegrees = 65f;
+        internal const float NearClipPlane = 0.1f;
+        internal const float FarClipPlane = 12500f;
+        internal const float DefaultAspect = 1.7777778f;
 
         internal static float ClampPitch(float pitch)
         {
@@ -318,6 +327,7 @@ namespace FreeBattleSize
         private readonly List<Agent> _highlightedAgents = new List<Agent>();
         private static float _nextBoundaryLogTime;
         private static float _nextCameraFrameLogTime;
+        private static float _nextCameraFovLogTime;
 
         private static readonly FieldInfo FormationMovementOrderField =
             typeof(Formation).GetField("_movementOrder", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -640,6 +650,17 @@ namespace FreeBattleSize
         {
             if (MBCommon.IsPaused || mission.IsOrderMenuOpen || mission.IsTransferMenuOpen || TWInput.IsGamepadActive)
             {
+                if (!MBCommon.IsPaused && TWInput.IsGamepadActive == false && mission.IsOrderMenuOpen && !mission.IsTransferMenuOpen)
+                {
+                    // While the vanilla order interface is open, right-click normally
+                    // only closes it. If the cursor is over an enemy formation, treat
+                    // the right-click as a locked charge order and close the menu so
+                    // "select formation -> right-click enemy" works consistently.
+                    if (TWInput.IsKeyPressed(InputKey.RightMouseButton))
+                    {
+                        TryOrderChargeFromOrderMenu(mission);
+                    }
+                }
                 // Never leave a right-button press pending across a menu/pause;
                 // otherwise releasing it later would fire an unintended order.
                 _rmbDown = false;
@@ -780,7 +801,7 @@ namespace FreeBattleSize
                 SelectFormation(mission, oc, ownFormation, IsAddModifierDown());
                 return;
             }
-            Formation enemyFormation = PickFormationByScreen(mission, oc, false, mouse);
+            Formation enemyFormation = PickEnemyFormationForCursor(mission, mouse);
             if (enemyFormation != null)
             {
                 if (oc.SelectedFormations.Count == 0)
@@ -790,6 +811,17 @@ namespace FreeBattleSize
                 }
                 IssueChargeWithTarget(mission, oc, enemyFormation);
             }
+        }
+
+        private void TryOrderChargeFromOrderMenu(Mission mission)
+        {
+            if (mission == null || _screen == null || !mission.IsOrderMenuOpen || mission.IsTransferMenuOpen) return;
+            OrderController oc = GetOrderController(mission);
+            if (oc == null || oc.SelectedFormations.Count == 0) return;
+            Formation enemyFormation = PickEnemyFormationForCursor(mission, TWInput.MousePositionRanged);
+            if (enemyFormation == null) return;
+            IssueChargeWithTarget(mission, oc, enemyFormation);
+            RtsOrderUi.Close(mission);
         }
 
         private void IssueContextOrder(Mission mission)
@@ -813,7 +845,7 @@ namespace FreeBattleSize
                 IssueChargeWithTarget(mission, oc, picked.Formation);
                 return;
             }
-            Formation enemyFormation = PickFormationByScreen(mission, oc, false, mouse);
+            Formation enemyFormation = PickEnemyFormationForCursor(mission, mouse);
             if (enemyFormation != null)
             {
                 IssueChargeWithTarget(mission, oc, enemyFormation);
@@ -1811,6 +1843,18 @@ namespace FreeBattleSize
                 Vec2 pos = formation.CurrentPosition;
                 float z = TerrainZ(mission, pos.x, pos.y, _focusZ) + 1.5f;
                 Vec3 anchor = new Vec3(pos.x, pos.y, z, -1f);
+                ConsiderAnchorForScreenPick(formation, anchor, mouse, aspect, ref best, ref bestDistanceSquared);
+            }
+            catch
+            {
+            }
+        }
+
+        private void ConsiderAnchorForScreenPick(Formation formation, Vec3 anchor, Vec2 mouse,
+            float aspect, ref Formation best, ref float bestDistanceSquared)
+        {
+            try
+            {
                 float camX = RtsCameraMath.CameraPosX(_focusX, _yaw, _pitch, _distance);
                 float camY = RtsCameraMath.CameraPosY(_focusY, _yaw, _pitch, _distance);
                 float camZ = RtsCameraMath.CameraPosZ(_focusZ, _pitch, _distance);
@@ -1837,6 +1881,83 @@ namespace FreeBattleSize
             }
         }
 
+        private void ConsiderFormationSamplesForScreenPick(Mission mission, Formation formation, Vec2 mouse,
+            float aspect, ref Formation best, ref float bestDistanceSquared)
+        {
+            if (formation == null || formation.CountOfUnits <= 0) return;
+            try
+            {
+                Vec2 center = formation.CurrentPosition;
+                float centerZ = TerrainZ(mission, center.x, center.y, _focusZ);
+                ConsiderAnchorForScreenPick(formation, new Vec3(center.x, center.y, centerZ + 1.2f, -1f),
+                    mouse, aspect, ref best, ref bestDistanceSquared);
+                // Sample the four current footprint corners so a click anywhere in
+                // a wide/deep enemy formation also targets it.
+                Vec2 dir = formation.Direction;
+                float dx = dir.x;
+                float dy = dir.y;
+                float length = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (length > 0.0001f)
+                {
+                    dx /= length;
+                    dy /= length;
+                    float halfW = Math.Max(1f, formation.Width) * 0.5f;
+                    float halfD = Math.Max(1f, formation.Depth) * 0.5f;
+                    for (int sx = -1; sx <= 1; sx += 2)
+                    {
+                        for (int sy = -1; sy <= 1; sy += 2)
+                        {
+                            float right = sx * halfW;
+                            float forward = -sy * halfD;
+                            float x = RtsMarkerMath.FootprintX(center.x, dx, dy, right, forward);
+                            float y = RtsMarkerMath.FootprintY(center.y, dx, dy, right, forward);
+                            float z = TerrainZ(mission, x, y, centerZ);
+                            ConsiderAnchorForScreenPick(formation, new Vec3(x, y, z + 1.2f, -1f),
+                                mouse, aspect, ref best, ref bestDistanceSquared);
+                        }
+                    }
+                }
+                // Project every active enemy soldier: when the camera is far away a
+                // thin world-ray can slip between soldiers, while the projected
+                // screen point still picks the formation the player clicked.
+                foreach (Agent agent in formation.GetUnitsWithoutDetachedOnes())
+                {
+                    if (agent == null || !agent.IsActive() || !agent.IsHuman) continue;
+                    Vec3 position = agent.Position;
+                    ConsiderAnchorForScreenPick(formation, new Vec3(position.x, position.y, position.z + 1.0f, -1f),
+                        mouse, aspect, ref best, ref bestDistanceSquared);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private Formation PickEnemyFormationForCursor(Mission mission, Vec2 mouse)
+        {
+            if (mission == null || _screen == null || _screen.SceneView == null || mission.PlayerTeam == null) return null;
+            Agent picked = PickAgent(mission, _screen, mouse);
+            if (picked != null && IsEnemyHuman(mission, picked) && picked.Formation != null) return picked.Formation;
+            float aspect = Screen.RealScreenResolutionHeight > 0.01f
+                ? Screen.RealScreenResolutionWidth / Screen.RealScreenResolutionHeight
+                : RtsCameraMath.DefaultAspect;
+            if (float.IsNaN(aspect) || aspect <= 0.01f) aspect = RtsCameraMath.DefaultAspect;
+            Formation best = null;
+            float radius = RtsCommandMath.PickRadiusNormalized;
+            float bestDistanceSquared = radius * radius;
+            foreach (Team team in mission.Teams)
+            {
+                if (team == null || !team.IsEnemyOf(mission.PlayerTeam)) continue;
+                for (int i = 0; i < team.FormationsIncludingEmpty.Count; i++)
+                {
+                    Formation formation = team.FormationsIncludingEmpty[i];
+                    if (formation == null || formation.CountOfUnits <= 0) continue;
+                    ConsiderFormationSamplesForScreenPick(mission, formation, mouse, aspect, ref best, ref bestDistanceSquared);
+                }
+            }
+            return best;
+        }
+
         private void ApplyCamera(Mission mission)
         {
             Camera cam = _camera;
@@ -1860,6 +1981,27 @@ namespace FreeBattleSize
             }
             Vec3 position = new Vec3(cx, cy, cz, -1f);
             Vec3 target = new Vec3(_focusX, _focusY, _focusZ, -1f);
+            // MissionScreen skips CustomCamera.SetFovVertical whenever its own
+            // zoom amount is zero; without this the custom camera kept a default
+            // far plane and clipped far terrain nodes/agents into a blue void.
+            try
+            {
+                float aspect = Screen.RealScreenResolutionHeight > 0.01f
+                    ? Screen.RealScreenResolutionWidth / Screen.RealScreenResolutionHeight
+                    : RtsCameraMath.DefaultAspect;
+                if (float.IsNaN(aspect) || aspect <= 0.01f) aspect = RtsCameraMath.DefaultAspect;
+                float fovRadians = RtsCameraMath.FieldOfViewDegrees * ((float)Math.PI / 180f);
+                cam.SetFovVertical(fovRadians, aspect, RtsCameraMath.NearClipPlane, RtsCameraMath.FarClipPlane);
+            }
+            catch (Exception ex)
+            {
+                float now = MBCommon.GetApplicationTime();
+                if (now >= _nextCameraFovLogTime)
+                {
+                    _nextCameraFovLogTime = now + 5f;
+                    RuntimeState.LogException("RTS_CAMERA_FOV_ERROR", ex);
+                }
+            }
             cam.LookAt(position, target, Vec3.Up);
             // With a CustomCamera vanilla MissionScreen stops calling
             // Mission.SetCameraFrame, leaving the engine's mission camera frame at
