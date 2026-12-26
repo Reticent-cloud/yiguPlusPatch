@@ -23,6 +23,7 @@ namespace FreeBattleSize
         private bool _encyclopediaRemoteTalkEnabled = RuntimeState.EncyclopediaRemoteTalkEnabled;
         private bool _clanRecallAllEnabled = RuntimeState.ClanRecallAllEnabled;
         private bool _clanArmyJoinBlockEnabled = RuntimeState.ClanArmyJoinBlockEnabled;
+        private bool _rtsCameraEnabled = RuntimeState.RtsCameraEnabled;
 
         public override string Id { get { return "yiguPlusPatch"; } }
         public override string DisplayName { get { return "yiguPlusPatch 衣谷增强补丁"; } }
@@ -242,6 +243,25 @@ namespace FreeBattleSize
             }
         }
 
+        [SettingPropertyBool("RTS 自由视角（战斗按 F10 切换）", Order = 0, RequireRestart = false,
+            HintText = "开启后，在战场中按 F10 进入/退出 RTS 俯视自由视角（仅在战斗开始后可用）：WASD 平移镜头，鼠标或 Q/E 旋转视角，滚轮或 空格/Z 调整高度，按住 Shift 加速移动。视角激活时你的角色由 AI 代管，退出视角即恢复操控。不安装任何 Harmony 补丁。修改会写回本模组的 config.txt，无需重启游戏。")]
+        [SettingPropertyGroup("RTS 自由视角", GroupOrder = 7)]
+        public bool RtsCameraEnabled
+        {
+            get { return _rtsCameraEnabled; }
+            set
+            {
+                bool oldValue = _rtsCameraEnabled;
+                bool applied;
+                RuntimeState.TryApplyUiRtsCameraEnabled(value, out applied);
+                _rtsCameraEnabled = applied;
+                if (_rtsCameraEnabled != oldValue || _rtsCameraEnabled != value)
+                {
+                    OnPropertyChanged("RtsCameraEnabled");
+                }
+            }
+        }
+
         internal void ReconcileFromRuntime(int target, int siegeTarget)
         {
             if (_targetBattleSize != target)
@@ -328,6 +348,15 @@ namespace FreeBattleSize
                 OnPropertyChanged("ClanArmyJoinBlockEnabled");
             }
         }
+
+        internal void ReconcileRtsCameraFromRuntime(bool enabled)
+        {
+            if (_rtsCameraEnabled != enabled)
+            {
+                _rtsCameraEnabled = enabled;
+                OnPropertyChanged("RtsCameraEnabled");
+            }
+        }
     }
 
     internal static class McmOptionHost
@@ -357,6 +386,7 @@ namespace FreeBattleSize
                     + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                     + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
                     + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled
+                    + " rts_camera_enabled=" + RuntimeState.RtsCameraEnabled
                     + "; settings will read the runtime target when MCM registers them");
                 return;
             }
@@ -368,6 +398,7 @@ namespace FreeBattleSize
             settings.ReconcileEncyclopediaRemoteTalkFromRuntime(RuntimeState.EncyclopediaRemoteTalkEnabled);
             settings.ReconcileClanRecallAllFromRuntime(RuntimeState.ClanRecallAllEnabled);
             settings.ReconcileClanArmyJoinBlockFromRuntime(RuntimeState.ClanArmyJoinBlockEnabled);
+            settings.ReconcileRtsCameraFromRuntime(RuntimeState.RtsCameraEnabled);
             RuntimeState.Log("MCM_SETTINGS_READY id=" + settings.Id + " target=" + RuntimeState.Target
                 + " siege_target=" + RuntimeState.SiegeTarget
                 + " skill_cap=" + RuntimeState.SkillCapEnabled
@@ -379,6 +410,7 @@ namespace FreeBattleSize
                 + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                 + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
                 + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled
+                + " rts_camera_enabled=" + RuntimeState.RtsCameraEnabled
                 + " format=" + settings.FormatType);
         }
     }

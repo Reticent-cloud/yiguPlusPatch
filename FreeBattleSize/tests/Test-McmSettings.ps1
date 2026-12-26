@@ -7,7 +7,7 @@ param(
     [string]$GameBinDir = ''
 )
 
-# Offline contract tests for the v0.2.17 MCM settings page (field battle size plus a
+# Offline contract tests for the v0.2.18 MCM settings page (field battle size plus a
 # separate siege/defence/sally-out battle size), its config.txt persistence, the
 # player skill-cap patch contract, the player riding-maneuver cap patch contract
 # and the rider-removed mount-death patch contract.
@@ -146,7 +146,7 @@ Check ($references -contains 'Bannerlord.UIExtenderEx') 'assembly references Ban
 Check ($references -contains 'SandBox.View' -and $references -contains 'TaleWorlds.ScreenSystem') 'assembly references SandBox.View and TaleWorlds.ScreenSystem for the map-conversation guard'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.17-riding-notify-fix') 'runtime version is yigupluspatch/0.2.17-riding-notify-fix'
+Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.18-rts-camera') 'runtime version is yigupluspatch/0.2.18-rts-camera'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -252,7 +252,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# yiguPlusPatch 0.2.17')) 'shipped config.txt header names 0.2.17'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.18')) 'shipped config.txt header names 0.2.18'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -519,7 +519,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.17')) 'created config is enabled with 2500 and v0.2.17 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.18')) 'created config is enabled with 2500 and v0.2.18 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1028,7 +1028,7 @@ if ([IO.File]::Exists($harmonyPath)) {
             Check ([Math]::Abs([double]$zeroFactor - 136.08) -lt 0.001) 'a non-positive maneuver factor is rejected and leaves maneuver unchanged'
         }
 
-        # --- Riding skill hard cap, the v0.2.17 primary mechanism -------------
+        # --- Riding skill hard cap, the v0.2.18 primary mechanism -------------
         $clampRiding = $ridingType.GetMethod('ClampRiding', $static)
         Check ($null -ne $clampRiding) 'RidingCapPatches.ClampRiding pure helper exists'
         if ($null -ne $clampRiding) {
@@ -1055,7 +1055,7 @@ if ([IO.File]::Exists($harmonyPath)) {
             Check ($scOk -and [int]$scArgs[2] -eq 902) 'HeroGetSkillValuePostfix is a no-op without a main hero and never throws'
         }
         $levelBlockPrefix = $ridingType.GetMethod('BlockRidingLevelFromXpPrefix', $static)
-        Check ($null -ne $levelBlockPrefix) 'RidingCapPatches.BlockRidingLevelFromXpPrefix exists (v0.2.17 notification fix)'
+        Check ($null -ne $levelBlockPrefix) 'RidingCapPatches.BlockRidingLevelFromXpPrefix exists (v0.2.18 notification fix)'
         if ($null -ne $levelBlockPrefix) {
             $lbp = @($levelBlockPrefix.GetParameters())
             Check ($lbp.Count -eq 3 -and $lbp[0].Name -ceq '__instance' -and $lbp[1].Name -ceq 'skill' -and $lbp[2].Name -ceq 'changeAmount') 'BlockRidingLevelFromXpPrefix is (HeroDeveloper __instance, SkillObject skill, int changeAmount)'
@@ -1230,7 +1230,7 @@ if ([IO.File]::Exists($harmonyPath)) {
     }
 }
 
-# --- Mount death on rider removal contract (v0.2.17) ------------------------
+# --- Mount death on rider removal contract (v0.2.18) ------------------------
 $killMountField = $rt.GetField('KillMountOnRiderDeath', $static)
 $mountDeathPatchedField = $rt.GetField('MountDeathPatched', $static)
 Check ($null -ne $killMountField) 'RuntimeState.KillMountOnRiderDeath exists'
@@ -1260,7 +1260,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# yiguPlusPatch 0.2.17')) 'shipped config.txt header names 0.2.17'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.18')) 'shipped config.txt header names 0.2.18'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1279,7 +1279,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.17') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.17 header'
+Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.18 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1349,10 +1349,10 @@ try {
     if ($hasKillUI) {
         $kFresh = [Activator]::CreateInstance($settingsType)
         $kFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.17'
+        Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.17') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.17 header'
+            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.18') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.18 header'
         }
     }
 } finally {
@@ -1484,7 +1484,7 @@ if ($null -ne $mountDeathType) {
     }
 }
 
-# --- Agent slot budget contract (v0.2.17) -------------------------------------
+# --- Agent slot budget contract (v0.2.18) -------------------------------------
 $budgetMinField = $rt.GetField('AgentSlotBudgetMin', $static)
 $budgetMaxField = $rt.GetField('AgentSlotBudgetMax', $static)
 $maxAgentsField = $rt.GetField('MaxAgentSlots', $static)
@@ -1540,11 +1540,11 @@ if ($null -ne $budgetMaxProp) {
 }
 
 if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
-    Check ($originalText.Contains('# yiguPlusPatch 0.2.17')) 'shipped config.txt header names 0.2.17'
+    Check ($originalText.Contains('# yiguPlusPatch 0.2.18')) 'shipped config.txt header names 0.2.18'
     Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
     Invoke-LoadConfig
     Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
-    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.17 config preserves earlier defaults'
+    Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true -and (Get-RideField 'RidingCap') -eq 330) 'loading v0.2.18 config preserves earlier defaults'
 
     [IO.File]::WriteAllText($cfg, $originalText.Replace('max_agent_slots=4800', 'max_agent_slots=9999'), [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
@@ -1568,7 +1568,7 @@ if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.17') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.17 header'
+    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.18 header'
 }
 
 $setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
@@ -1650,7 +1650,7 @@ if ($budgetUiReady) {
     Check ((Get-LogText $log).Contains('AGENT_SLOT_BUDGET_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root agent-slot toggle is logged as rejected'
     Check ((Get-LogText $log).Contains('MAX_AGENT_SLOTS_UI_SET_REJECTED old=4800 requested=5000 reason=module-root-unavailable')) 'unavailable module root max agent slots is logged as rejected'
 
-    # First save without config.txt ships the v0.2.17 defaults.
+    # First save without config.txt ships the v0.2.18 defaults.
     $freshBudget = Join-Path $testRoot 'fresh-agent-slot-budget'
     [void][IO.Directory]::CreateDirectory($freshBudget)
     $freshBudgetCfg = Join-Path $freshBudget 'config.txt'
@@ -1659,10 +1659,10 @@ if ($budgetUiReady) {
     try {
         $bFresh = [Activator]::CreateInstance($settingsType)
         $bFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.17'
+        Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshBudgetCfg)) {
             $bFreshText = Read-Text $freshBudgetCfg
-            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.17') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.17 header'
+            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.18') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -1847,7 +1847,7 @@ if ($null -ne $budgetType) {
 }
 
 
-# --- Flying-pigeon letter remote-talk contract (v0.2.17) --------------------------
+# --- Flying-pigeon letter remote-talk contract (v0.2.18) --------------------------
 $remoteField = $rt.GetField('EncyclopediaRemoteTalkEnabled', $static)
 Check ($null -ne $remoteField) 'RuntimeState.EncyclopediaRemoteTalkEnabled exists'
 $rootField.SetValue($null, $installed)
@@ -1871,7 +1871,7 @@ if ($null -ne $remoteField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $remoteDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.17') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.17 header'
+    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.18 header'
 }
 
 $remoteProp = $settingsType.GetProperty('EncyclopediaRemoteTalkEnabled')
@@ -1947,7 +1947,7 @@ if ($remoteUiReady) {
     Check ((Read-Text $cfg) -ceq $beforeRemoteReject) 'rejected remote-talk write leaves config bytes unchanged'
     Check ((Get-LogText $log).Contains('REMOTE_TALK_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root remote-talk toggle is logged as rejected'
 
-    # First save without config.txt ships the v0.2.17 defaults.
+    # First save without config.txt ships the v0.2.18 defaults.
     $freshRemote = Join-Path $testRoot 'fresh-remote-talk'
     [void][IO.Directory]::CreateDirectory($freshRemote)
     $freshRemoteCfg = Join-Path $freshRemote 'config.txt'
@@ -1956,10 +1956,10 @@ if ($remoteUiReady) {
     try {
         $rFresh = [Activator]::CreateInstance($settingsType)
         $rFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.17'
+        Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshRemoteCfg)) {
             $rFreshText = Read-Text $freshRemoteCfg
-            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.17') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.17 header'
+            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.18') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2112,7 +2112,7 @@ if ([IO.File]::Exists($uiExtenderPath)) {
 }
 
 
-# --- One-click clan recall contract (v0.2.17) -------------------------------
+# --- One-click clan recall contract (v0.2.18) -------------------------------
 $recallField = $rt.GetField('ClanRecallAllEnabled', $static)
 Check ($null -ne $recallField) 'RuntimeState.ClanRecallAllEnabled exists'
 $rootField.SetValue($null, $installed)
@@ -2135,7 +2135,7 @@ if ($null -ne $recallField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $recallDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.17') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.17 header'
+    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.18 header'
 }
 
 $recallProp = $settingsType.GetProperty('ClanRecallAllEnabled')
@@ -2208,10 +2208,10 @@ if ($recallUiReady) {
     try {
         $raFresh = [Activator]::CreateInstance($settingsType)
         $raFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshRecallCfg)) 'first save without config.txt creates config.txt for v0.2.17'
+        Check ([IO.File]::Exists($freshRecallCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshRecallCfg)) {
             $raFreshText = Read-Text $freshRecallCfg
-            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.17') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.17 header'
+            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.18') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2306,7 +2306,7 @@ if ($null -ne $recallUiType) {
 }
 
 
-# --- No foreign-army joins for clan parties contract (v0.2.17) ---------------
+# --- No foreign-army joins for clan parties contract (v0.2.18) ---------------
 $armyBlockField = $rt.GetField('ClanArmyJoinBlockEnabled', $static)
 $armyBlockPatchedField = $rt.GetField('ClanArmyJoinBlockPatched', $static)
 Check ($null -ne $armyBlockField) 'RuntimeState.ClanArmyJoinBlockEnabled exists'
@@ -2332,7 +2332,7 @@ if ($null -ne $armyBlockField -and $null -ne $armyBlockPatchedField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $armyBlockDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($armyBlockDefaultText.StartsWith('# yiguPlusPatch 0.2.17') -and $armyBlockDefaultText.Contains('clan_army_join_block_enabled=true')) 'DefaultConfigText ships the army-block toggle under the v0.2.17 header'
+    Check ($armyBlockDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $armyBlockDefaultText.Contains('clan_army_join_block_enabled=true')) 'DefaultConfigText ships the army-block toggle under the v0.2.18 header'
 }
 
 $armyBlockProp = $settingsType.GetProperty('ClanArmyJoinBlockEnabled')
@@ -2405,10 +2405,10 @@ if ($armyBlockUiReady) {
     try {
         $abFresh = [Activator]::CreateInstance($settingsType)
         $abFresh.TargetBattleSize = 2500
-        Check ([IO.File]::Exists($freshAbCfg)) 'first save without config.txt creates config.txt for v0.2.17'
+        Check ([IO.File]::Exists($freshAbCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshAbCfg)) {
             $abFreshText = Read-Text $freshAbCfg
-            Check ($abFreshText.StartsWith('# yiguPlusPatch 0.2.17') -and $abFreshText.Contains('clan_army_join_block_enabled=true')) 'first-save default config ships army-block enabled under the v0.2.17 header'
+            Check ($abFreshText.StartsWith('# yiguPlusPatch 0.2.18') -and $abFreshText.Contains('clan_army_join_block_enabled=true')) 'first-save default config ships army-block enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2453,6 +2453,176 @@ if ($null -ne $armyBlockType) {
             Check $false 'ArmySetterPrefix is fail-open without a party' $_.Exception.Message
         }
     }
+}
+
+
+# --- RTS free camera contract (v0.2.18) --------------------------------------
+$rtsField = $rt.GetField('RtsCameraEnabled', $static)
+Check ($null -ne $rtsField) 'RuntimeState.RtsCameraEnabled exists'
+$rootField.SetValue($null, $installed)
+$logField.SetValue($null, $log)
+[IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+Invoke-LoadConfig
+if ($null -ne $rtsField) {
+    Check ([bool]$rtsField.GetValue($null)) 'RuntimeState.RtsCameraEnabled defaults to true'
+    Check ($originalText.Contains('rts_camera_enabled=true')) 'shipped config.txt contains rts_camera_enabled=true'
+
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('rts_camera_enabled=true', 'rts_camera_enabled=false'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check (-not [bool]$rtsField.GetValue($null)) 'config rts_camera_enabled=false disables the feature'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace('rts_camera_enabled=true', 'rts_camera_enabled=maybe'), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([bool]$rtsField.GetValue($null)) 'invalid rts_camera_enabled falls back to true'
+    [IO.File]::WriteAllText($cfg, $originalText.Replace("rts_camera_enabled=true`r`n", ''), [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    Check ([bool]$rtsField.GetValue($null)) 'missing rts_camera_enabled keeps the default true'
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $rtsDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
+    Check ($rtsDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $rtsDefaultText.Contains('rts_camera_enabled=true')) 'DefaultConfigText ships the RTS-camera toggle under the v0.2.18 header'
+}
+
+$rtsProp = $settingsType.GetProperty('RtsCameraEnabled')
+Check ($null -ne $rtsProp -and $rtsProp.PropertyType -eq [bool]) 'RtsCameraEnabled is a bool MCM property'
+if ($null -ne $rtsProp) {
+    $rtsAttr = @($rtsProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyBoolAttribute' })
+    $rtsGroupAttr = @($rtsProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
+    Check ($rtsAttr.Count -eq 1) 'RTS-camera toggle has one MCM SettingPropertyBool attribute'
+    if ($rtsAttr.Count -eq 1) {
+        Check ($rtsAttr[0].DisplayName -ceq 'RTS 自由视角（战斗按 F10 切换）') 'MCM RTS-camera toggle label'
+        Check (-not $rtsAttr[0].RequireRestart) 'MCM RTS-camera toggle does not require a restart'
+        $rtsHint = [string]$rtsAttr[0].HintText
+        Check ($rtsHint.Contains('F10') -and $rtsHint.Contains('WASD') -and $rtsHint.Contains('config.txt') -and $rtsHint.Contains('无需重启')) 'MCM RTS-camera toggle hint states hotkey, controls, persistence and restart policy'
+    }
+    Check ($rtsGroupAttr.Count -eq 1 -and $rtsGroupAttr[0].GroupName -ceq 'RTS 自由视角' -and $rtsGroupAttr[0].GroupOrder -eq 7) 'MCM RTS-camera property group is RTS 自由视角 order 7'
+    $rtsNew2 = [Activator]::CreateInstance($settingsType)
+    Check ($rtsNew2.RtsCameraEnabled) 'new settings object reads runtime RTS-camera default true'
+}
+
+$setRts = $rt.GetMethod('TryApplyUiRtsCameraEnabled', $static)
+Check ($null -ne $setRts) 'TryApplyUiRtsCameraEnabled(bool, out bool) exists'
+$rtsUiReady = ($null -ne $rtsProp -and $null -ne $setRts -and $null -ne $rtsField)
+if ($rtsUiReady) {
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $rts1 = [Activator]::CreateInstance($settingsType)
+    $rtsProp.SetValue($rts1, $false)
+    Check ((-not $rtsProp.GetValue($rts1)) -and (-not [bool]$rtsField.GetValue($null))) 'UI RTS-camera toggle publishes false to runtime'
+    Check ((Read-Text $cfg) -ceq $originalText.Replace('rts_camera_enabled=true', 'rts_camera_enabled=false')) 'UI RTS-camera toggle off changes only its own value and preserves comments/line endings'
+    Check ((Get-LogText $log).Contains('RTS_CAMERA_UI_SET old=true requested=false applied=false persisted=true path=' + $cfg + ' next_use=true')) 'RTS-camera toggle success log records old/new/persisted/path/next_use'
+    $rtsProp.SetValue($rts1, $true)
+    Check (([bool]$rtsProp.GetValue($rts1)) -and [bool]$rtsField.GetValue($null) -and (Read-Text $cfg) -ceq $originalText) 'RTS-camera toggle back to true restores shipped config bytes'
+
+    [IO.File]::WriteAllText($cfg, "enabled=true`r`n", [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $rtsMissing = [Activator]::CreateInstance($settingsType)
+    $rtsMissing.RtsCameraEnabled = $false
+    Check ((Read-Text $cfg) -ceq "enabled=true`r`nrts_camera_enabled=false`r`n") 'missing rts_camera_enabled key is appended once with lowercase false'
+
+    [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
+    Invoke-LoadConfig
+    $rtsLock = [IO.FileStream]::new($cfg, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $rtsFail = [Activator]::CreateInstance($settingsType)
+        $rtsFail.RtsCameraEnabled = $false
+        Check (([bool]$rtsProp.GetValue($rtsFail)) -and [bool]$rtsField.GetValue($null)) 'failed RTS-camera write leaves toggle/runtime true'
+    } finally {
+        $rtsLock.Dispose()
+    }
+    Check ((Read-Text $cfg) -ceq $originalText) 'failed RTS-camera write leaves existing config bytes unchanged'
+    Check ((Get-LogText $log).Contains('RTS_CAMERA_UI_SET_FAILED old=true requested=false applied=true persisted=false error=')) 'RTS-camera toggle failure log keeps old value and marks persisted=false'
+
+    $beforeRtsReject = Read-Text $cfg
+    $rootField.SetValue($null, '')
+    try {
+        $rtsReject = [Activator]::CreateInstance($settingsType)
+        $rtsReject.RtsCameraEnabled = $false
+        Check (([bool]$rtsProp.GetValue($rtsReject)) -and [bool]$rtsField.GetValue($null)) 'unavailable module root leaves RTS-camera toggle true'
+    } finally {
+        $rootField.SetValue($null, $installed)
+    }
+    Check ((Read-Text $cfg) -ceq $beforeRtsReject) 'rejected RTS-camera write leaves config bytes unchanged'
+    Check ((Get-LogText $log).Contains('RTS_CAMERA_UI_SET_REJECTED old=true requested=false reason=module-root-unavailable')) 'unavailable module root RTS-camera toggle is logged as rejected'
+
+    $reconcileRts = $settingsType.GetMethod('ReconcileRtsCameraFromRuntime', $instance)
+    Check ($null -ne $reconcileRts) 'ReconcileRtsCameraFromRuntime(bool) exists'
+    if ($null -ne $reconcileRts) {
+        $rtsRec = [Activator]::CreateInstance($settingsType)
+        $rtsRecBefore = Read-Text $cfg
+        [void]$reconcileRts.Invoke($rtsRec, [object[]]@($false))
+        Check ((-not [bool]$rtsProp.GetValue($rtsRec)) -and [bool]$rtsField.GetValue($null) -and (Read-Text $cfg) -ceq $rtsRecBefore) 'ReconcileRtsCameraFromRuntime updates only the settings object without disk/runtime writes'
+    }
+}
+
+$rtsMathType = $asm.GetType('FreeBattleSize.RtsCameraMath', $false)
+$rtsBehaviorType = $asm.GetType('FreeBattleSize.RtsCameraBehavior', $false)
+Check ($null -ne $rtsMathType) 'RtsCameraMath type exists in the built assembly'
+Check ($null -ne $rtsBehaviorType) 'RtsCameraBehavior type exists in the built assembly'
+if ($null -ne $rtsMathType) {
+    $clampPitch = $rtsMathType.GetMethod('ClampPitch', $static)
+    $clampDist = $rtsMathType.GetMethod('ClampDistance', $static)
+    $normYaw = $rtsMathType.GetMethod('NormalizeYaw', $static)
+    $fwdX = $rtsMathType.GetMethod('ForwardX', $static)
+    $fwdY = $rtsMathType.GetMethod('ForwardY', $static)
+    $rightX = $rtsMathType.GetMethod('RightX', $static)
+    $rightY = $rtsMathType.GetMethod('RightY', $static)
+    $camX = $rtsMathType.GetMethod('CameraPosX', $static)
+    $camY = $rtsMathType.GetMethod('CameraPosY', $static)
+    $camZ = $rtsMathType.GetMethod('CameraPosZ', $static)
+    $panSpeed = $rtsMathType.GetMethod('PanSpeed', $static)
+    $yawLook = $rtsMathType.GetMethod('YawFromLook', $static)
+    $yawMouse = $rtsMathType.GetMethod('YawAfterMouse', $static)
+    $pitchMouse = $rtsMathType.GetMethod('PitchAfterMouse', $static)
+    $distScroll = $rtsMathType.GetMethod('DistanceAfterScroll', $static)
+    Check ($null -ne $clampPitch -and $null -ne $clampDist -and $null -ne $normYaw) 'camera clamp/normalize helpers exist'
+    Check ($null -ne $fwdX -and $null -ne $fwdY -and $null -ne $rightX -and $null -ne $rightY) 'forward/right basis helpers exist'
+    Check ($null -ne $camX -and $null -ne $camY -and $null -ne $camZ -and $null -ne $panSpeed) 'camera position and pan helpers exist'
+    Check ($null -ne $yawLook -and $null -ne $yawMouse -and $null -ne $pitchMouse -and $null -ne $distScroll) 'yaw/pitch/zoom input helpers exist'
+    if ($null -ne $clampPitch -and $null -ne $clampDist -and $null -ne $normYaw) {
+        Check ([Math]::Abs([double]([single]$clampPitch.Invoke($null, [object[]]@([single]0.1))) - 0.25) -lt 0.0001) 'ClampPitch clamps low pitch to 0.25'
+        Check ([Math]::Abs([double]([single]$clampPitch.Invoke($null, [object[]]@([single]9.0))) - 1.40) -lt 0.0001) 'ClampPitch clamps high pitch to 1.40'
+        Check ([Math]::Abs([double]([single]$clampPitch.Invoke($null, [object[]]@([single]0.8))) - 0.8) -lt 0.0001) 'ClampPitch keeps an in-range pitch'
+        Check ([Math]::Abs([double]([single]$clampPitch.Invoke($null, [object[]]@([single]::NaN))) - 0.85) -lt 0.0001) 'ClampPitch falls back to default for NaN'
+        Check ([Math]::Abs([double]([single]$clampDist.Invoke($null, [object[]]@([single]1.0))) - 10.0) -lt 0.0001) 'ClampDistance clamps low distance to 10'
+        Check ([Math]::Abs([double]([single]$clampDist.Invoke($null, [object[]]@([single]999.0))) - 260.0) -lt 0.0001) 'ClampDistance clamps high distance to 260'
+        Check ([Math]::Abs([double]([single]$clampDist.Invoke($null, [object[]]@([single]50.0))) - 50.0) -lt 0.0001) 'ClampDistance keeps an in-range distance'
+        Check ([Math]::Abs([double]([single]$normYaw.Invoke($null, [object[]]@([single]4.0))) - (4.0 - 2.0 * [Math]::PI)) -lt 0.001) 'NormalizeYaw wraps 4.0 to 4.0-2*pi'
+        Check ([Math]::Abs([double]([single]$normYaw.Invoke($null, [object[]]@([single](-4.0)))) - (2.0 * [Math]::PI - 4.0)) -lt 0.001) 'NormalizeYaw wraps -4.0 to 2*pi-4.0'
+    }
+    if ($null -ne $fwdX -and $null -ne $fwdY -and $null -ne $rightX -and $null -ne $rightY) {
+        Check ([Math]::Abs([double]([single]$fwdX.Invoke($null, [object[]]@([single]0.0))) - 1.0) -lt 0.0001 -and [Math]::Abs([double]([single]$fwdY.Invoke($null, [object[]]@([single]0.0)))) -lt 0.0001) 'yaw 0 faces +x'
+        Check ([Math]::Abs([double]([single]$fwdX.Invoke($null, [object[]]@([single]([Math]::PI / 2.0))))) -lt 0.0001 -and [Math]::Abs([double]([single]$fwdY.Invoke($null, [object[]]@([single]([Math]::PI / 2.0)))) - 1.0) -lt 0.0001) 'yaw pi/2 faces +y'
+        Check ([Math]::Abs([double]([single]$rightX.Invoke($null, [object[]]@([single]0.0)))) -lt 0.0001 -and [Math]::Abs([double]([single]$rightY.Invoke($null, [object[]]@([single]0.0))) + 1.0) -lt 0.0001) 'yaw 0 right is -y'
+        Check ([Math]::Abs([double]([single]$rightX.Invoke($null, [object[]]@([single]([Math]::PI / 2.0)))) - 1.0) -lt 0.0001 -and [Math]::Abs([double]([single]$rightY.Invoke($null, [object[]]@([single]([Math]::PI / 2.0))))) -lt 0.0001) 'yaw pi/2 right is +x'
+    }
+    if ($null -ne $camX -and $null -ne $camY -and $null -ne $camZ) {
+        Check ([Math]::Abs([double]([single]$camX.Invoke($null, [object[]]@([single]0.0, [single]0.0, [single]0.0, [single]30.0))) + 30.0) -lt 0.001) 'flat view at yaw 0 places the camera 30 behind the focus on x'
+        Check ([Math]::Abs([double]([single]$camZ.Invoke($null, [object[]]@([single]5.0, [single]([Math]::PI / 2.0), [single]10.0))) - 15.0) -lt 0.001) 'pitch pi/2 raises the camera by the distance above focus z'
+        Check ([Math]::Abs([double]([single]$camX.Invoke($null, [object[]]@([single]0.0, [single]0.0, [single]([Math]::PI / 2.0), [single]10.0)))) -lt 0.001) 'pitch pi/2 puts the camera straight above the focus'
+        Check ([Math]::Abs([double]([single]$camY.Invoke($null, [object[]]@([single]5.0, [single]([Math]::PI / 2.0), [single]0.0, [single]30.0))) + 25.0) -lt 0.001) 'flat view at yaw pi/2 places the camera 30 behind the focus on y'
+    }
+    if ($null -ne $panSpeed) {
+        Check ([Math]::Abs([double]([single]$panSpeed.Invoke($null, [object[]]@([single]38.0, $false))) - 20.36) -lt 0.01) 'PanSpeed scales with distance (38 -> 20.36)'
+        Check ([Math]::Abs([double]([single]$panSpeed.Invoke($null, [object[]]@([single]38.0, $true))) - 71.26) -lt 0.01) 'Shift multiplies pan speed by 3.5'
+    }
+    if ($null -ne $yawLook) {
+        Check ([Math]::Abs([double]([single]$yawLook.Invoke($null, [object[]]@([single]0.0, [single]0.0)))) -lt 0.0001) 'YawFromLook(0,0) is 0'
+        Check ([Math]::Abs([double]([single]$yawLook.Invoke($null, [object[]]@([single]0.0, [single]1.0))) - [Math]::PI / 2.0) -lt 0.001) 'YawFromLook(0,1) is pi/2'
+    }
+    if ($null -ne $yawMouse -and $null -ne $pitchMouse -and $null -ne $distScroll) {
+        Check ([Math]::Abs([double]([single]$yawMouse.Invoke($null, [object[]]@([single]0.0, [single]100.0))) + 0.22) -lt 0.01) 'mouse X rotates yaw (100px -> -0.22 rad)'
+        Check ([Math]::Abs([double]([single]$pitchMouse.Invoke($null, [object[]]@([single]0.85, [single](-100.0)))) - 0.63) -lt 0.01) 'mouse Y tilts pitch (100px up -> 0.63 rad)'
+        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single]1.0))) - 28.0) -lt 0.01) 'wheel up brings the camera closer (38 -> 28)'
+        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single]100.0))) - 10.0) -lt 0.01) 'wheel zoom clamps at minimum distance'
+        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single](-100.0)))) - 260.0) -lt 0.01) 'wheel zoom clamps at maximum distance'
+    }
+}
+if ($null -ne $rtsBehaviorType) {
+    $missionBehaviorAsm = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.MountAndBlade' } | Select-Object -First 1
+    if ($null -eq $missionBehaviorAsm) { $missionBehaviorAsm = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.MountAndBlade.dll')) }
+    $missionBehaviorType = $missionBehaviorAsm.GetType('TaleWorlds.MountAndBlade.MissionBehavior', $true)
+    Check ($missionBehaviorType.IsAssignableFrom($rtsBehaviorType)) 'RtsCameraBehavior derives from MissionBehavior'
+    Check ($null -ne $rtsBehaviorType.GetMethod('OnMissionTick', $instance) -and $null -ne $rtsBehaviorType.GetMethod('OnEndMission', $instance)) 'RtsCameraBehavior overrides OnMissionTick and OnEndMission'
 }
 
 

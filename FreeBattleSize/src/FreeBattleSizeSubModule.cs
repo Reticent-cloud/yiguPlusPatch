@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "yigupluspatch/0.2.17-riding-notify-fix";
+        internal const string Version = "yigupluspatch/0.2.18-rts-camera";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -64,6 +64,9 @@ namespace FreeBattleSize
         // 禁止家族部队加入其他领主的军团: block AI army calls for player-clan parties.
         internal static bool ClanArmyJoinBlockEnabled = true;
         internal static bool ClanArmyJoinBlockPatched;
+        // RTS 自由视角: F10 toggles a top-down free camera in battles via the
+        // vanilla MissionScreen.CustomCamera hook (no Harmony patches).
+        internal static bool RtsCameraEnabled = true;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -91,13 +94,14 @@ namespace FreeBattleSize
             ClanRecallAllEnabled = true;
             ClanArmyJoinBlockEnabled = true;
             ClanArmyJoinBlockPatched = false;
+            RtsCameraEnabled = true;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
             string configPath = Path.Combine(ModuleRoot, "config.txt");
             if (!File.Exists(configPath))
             {
-                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True agent_slot_budget_enabled=True max_agent_slots=4800 encyclopedia_remote_talk_enabled=True clan_recall_all_enabled=True clan_army_join_block_enabled=True");
+                Log("CONFIG_MISSING path=" + configPath + "; using defaults enabled=True target=1500 siege_target=1000 skill_cap=True riding_cap_enabled=True riding_cap=330 kill_mount_on_rider_death=True agent_slot_budget_enabled=True max_agent_slots=4800 encyclopedia_remote_talk_enabled=True clan_recall_all_enabled=True clan_army_join_block_enabled=True rts_camera_enabled=True");
                 return;
             }
             foreach (string raw in File.ReadAllLines(configPath, Encoding.UTF8))
@@ -200,6 +204,11 @@ namespace FreeBattleSize
                     bool parsedArmyBlock;
                     if (bool.TryParse(value, out parsedArmyBlock)) ClanArmyJoinBlockEnabled = parsedArmyBlock;
                 }
+                else if (key == "rts_camera_enabled")
+                {
+                    bool parsedRtsCamera;
+                    if (bool.TryParse(value, out parsedRtsCamera)) RtsCameraEnabled = parsedRtsCamera;
+                }
             }
         }
 
@@ -229,7 +238,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.2.17 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.2.18 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -263,7 +272,11 @@ namespace FreeBattleSize
                 + "clan_recall_all_enabled=true\r\n"
                 + "# Keep your clan's parties (family members and companion-led parties) out of armies led by\r\n"
                 + "# other clans. Your own party and your own clan's armies are unaffected. No restart needed.\r\n"
-                + "clan_army_join_block_enabled=true\r\n";
+                + "clan_army_join_block_enabled=true\r\n"
+                + "# RTS free camera: press F10 in a battle to toggle a top-down free camera (WASD pan, mouse/QE\r\n"
+                + "# rotate, wheel/Space/Z altitude, Shift faster; your character is AI-controlled meanwhile).\r\n"
+                + "# No Harmony patches; uses the vanilla MissionScreen custom camera hook. No restart needed.\r\n"
+                + "rts_camera_enabled=true\r\n";
         }
 
         // Keep the player's existing comments/formatting and replace only the requested
@@ -718,6 +731,42 @@ namespace FreeBattleSize
                 }
             }
         }
+
+        // Called by the MCM RTS-camera toggle setter. Same persist-then-publish
+        // contract; takes effect on the next battle (mission behavior reads the flag).
+        internal static bool TryApplyUiRtsCameraEnabled(bool requested, out bool applied)
+        {
+            lock (ConfigLock)
+            {
+                bool oldValue = RtsCameraEnabled;
+                string requestedText = requested ? "true" : "false";
+                string oldText = oldValue ? "true" : "false";
+                if (string.IsNullOrEmpty(ModuleRoot))
+                {
+                    applied = oldValue;
+                    Log("RTS_CAMERA_UI_SET_REJECTED old=" + oldText + " requested=" + requestedText
+                        + " reason=module-root-unavailable");
+                    return false;
+                }
+                string path = Path.Combine(ModuleRoot, "config.txt");
+                try
+                {
+                    WriteConfigAtomic(path, "rts_camera_enabled", requestedText);
+                    RtsCameraEnabled = requested;
+                    applied = requested;
+                    Log("RTS_CAMERA_UI_SET old=" + oldText + " requested=" + requestedText
+                        + " applied=" + requestedText + " persisted=true path=" + path + " next_use=true");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    applied = oldValue;
+                    Log("RTS_CAMERA_UI_SET_FAILED old=" + oldText + " requested=" + requestedText
+                        + " applied=" + oldText + " persisted=false error=" + ex.GetType().Name + ":" + ex.Message);
+                    return false;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -903,6 +952,7 @@ namespace FreeBattleSize
                     + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                     + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
                     + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled
+                    + " rts_camera_enabled=" + RuntimeState.RtsCameraEnabled
                     + " mode=native-core-pending");
                 try
                 {
@@ -994,7 +1044,8 @@ namespace FreeBattleSize
                 + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched
                 + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                 + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
-                + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled);
+                + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled
+                + " rts_camera_enabled=" + RuntimeState.RtsCameraEnabled);
             try
             {
                 if (_harmony != null) _harmony.UnpatchAll(RuntimeState.HarmonyId);
@@ -1047,7 +1098,8 @@ namespace FreeBattleSize
                 + " agent_slot_budget_patched=" + RuntimeState.AgentSlotBudgetPatched
                 + " encyclopedia_remote_talk_enabled=" + RuntimeState.EncyclopediaRemoteTalkEnabled
                 + " clan_recall_all_enabled=" + RuntimeState.ClanRecallAllEnabled
-                + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled);
+                + " clan_army_join_block_enabled=" + RuntimeState.ClanArmyJoinBlockEnabled
+                + " rts_camera_enabled=" + RuntimeState.RtsCameraEnabled);
         }
 
         public override void OnMissionBehaviorInitialize(Mission mission)
@@ -1062,6 +1114,17 @@ namespace FreeBattleSize
                 catch (Exception ex)
                 {
                     RuntimeState.LogException("OBSERVER_ADD_ERROR", ex);
+                }
+            }
+            if (RuntimeState.Enabled && mission != null)
+            {
+                try
+                {
+                    mission.AddMissionBehavior(new RtsCameraBehavior());
+                }
+                catch (Exception ex)
+                {
+                    RuntimeState.LogException("RTS_CAMERA_ADD_ERROR", ex);
                 }
             }
         }

@@ -60,6 +60,8 @@ foreach ($ref in @(
     (Join-Path $gameBin 'TaleWorlds.Library.dll'),
     (Join-Path $gameBin 'TaleWorlds.DotNet.dll'),
     (Join-Path $gameBin 'TaleWorlds.Engine.dll'),
+    (Join-Path $gameBin 'TaleWorlds.InputSystem.dll'),
+    (Join-Path $gameBin 'TaleWorlds.MountAndBlade.ViewModelCollection.dll'),
     (Join-Path $gameBin 'TaleWorlds.ScreenSystem.dll'),
     (Join-Path $gameBin 'TaleWorlds.GauntletUI.PrefabSystem.dll'),
     (Join-Path $nativeBin 'TaleWorlds.MountAndBlade.View.dll'),
@@ -77,6 +79,7 @@ $cscArgs += (Join-Path $PSScriptRoot 'src\AgentSlotBudgetPatches.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\RemoteTalk.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\ClanRecall.cs')
 $cscArgs += (Join-Path $PSScriptRoot 'src\ClanArmyJoinBlock.cs')
+$cscArgs += (Join-Path $PSScriptRoot 'src\RtsCamera.cs')
 & $Csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 
