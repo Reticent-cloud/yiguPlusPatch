@@ -456,6 +456,8 @@ namespace FreeBattleSize
                 _extender.Enable();
                 RuntimeState.Log("REMOTE_TALK_UI_READY module=yiguPlusPatch"
                     + " movies=EncyclopediaHeroPage,YiguEncyclopediaHeroPage anchor=@SkillsText");
+                RuntimeState.Log("RTS_HUD_UI_READY module=yiguPlusPatch movie=FormationMarker"
+                    + " anchor=Targets mixin=MissionFormationMarkerVM cards=FbsRtsCards");
                 return true;
             }
             catch (Exception ex)

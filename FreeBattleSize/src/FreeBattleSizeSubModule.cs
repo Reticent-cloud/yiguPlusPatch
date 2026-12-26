@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "yigupluspatch/0.2.19-rts-command";
+        internal const string Version = "yigupluspatch/0.2.20-rts-vanilla-orders";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -64,9 +64,12 @@ namespace FreeBattleSize
         // 禁止家族部队加入其他领主的军团: block AI army calls for player-clan parties.
         internal static bool ClanArmyJoinBlockEnabled = true;
         internal static bool ClanArmyJoinBlockPatched;
-        // RTS 自由视角: F10 toggles a top-down free camera in battles via the
-        // vanilla MissionScreen.CustomCamera hook (no Harmony patches).
+        // RTS 自由视角与指挥: F10 toggles the top-down free camera via vanilla
+        // MissionScreen.CustomCamera. The camera itself uses no Harmony patches;
+        // RtsOrderUiPatch adds a narrow fail-open scope patch so the vanilla order
+        // interface can open while the AI controls the main character.
         internal static bool RtsCameraEnabled = true;
+        internal static bool RtsOrderUiPatched;
         internal static string ModuleRoot = "";
         internal static string LogPath = "";
         private static readonly object LogLock = new object();
@@ -95,6 +98,7 @@ namespace FreeBattleSize
             ClanArmyJoinBlockEnabled = true;
             ClanArmyJoinBlockPatched = false;
             RtsCameraEnabled = true;
+            RtsOrderUiPatched = false;
             ModuleRoot = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(typeof(RuntimeState).Assembly.Location), "..", ".."));
             LogPath = Path.Combine(ModuleRoot, "logs", "runtime.log");
@@ -238,7 +242,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.2.19 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.2.20 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -275,11 +279,12 @@ namespace FreeBattleSize
                 + "clan_army_join_block_enabled=true\r\n"
                 + "# RTS free camera + command/takeover/time control: press F10 in a battle to toggle.\r\n"
                 + "# Camera: WASD pan, RMB drag or Q/E rotate, wheel/Space/Z altitude, Shift faster.\r\n"
-                + "# Command: LMB/1-8 select formation (Shift adds), RMB ground = move, RMB enemy/middle = charge target,\r\n"
-                + "# C charge, H hold, F follow, V fire at will, B hold fire, 0 all, Delete clear, G take control.\r\n"
-                + "# Time: P pause, [ slow motion, ] fast forward, \\ normal. Your character is AI-controlled;\r\n"
+                + "# Command: Backspace or F1-F9 opens the vanilla order interface (mouse enabled, persistent troop cards);\r\n"
+                + "# 1-8/LMB select formation, 0 all, Delete clear; RMB ground = move, RMB enemy = charge; G take control.\r\n"
+                + "# Time: T pause, [ slow motion, ] fast forward, = normal. Your character is AI-controlled;\r\n"
                 + "# if they fall, a same-formation ally is taken over automatically while in RTS view.\r\n"
-                + "# No Harmony patches; uses the vanilla MissionScreen custom camera hook. No restart needed.\r\n"
+                + "# Camera: vanilla MissionScreen.CustomCamera. Order UI: one fail-open Harmony scope patch (no YiGu-protected target).\r\n"
+                + "# No restart needed.\r\n"
                 + "rts_camera_enabled=true\r\n";
         }
 
@@ -1003,6 +1008,9 @@ namespace FreeBattleSize
                 // Optional and independently fail-soft: if the Army setter cannot be
                 // patched, family parties keep vanilla army-joining behaviour.
                 ClanArmyJoinBlock.TryInstall(_harmony);
+                // Optional and independently fail-soft: enables the vanilla order
+                // interface while the RTS camera has handed the character to AI.
+                RtsOrderUiPatch.TryInstall(_harmony);
                 // Optional and independently fail-soft: a failed UIExtenderEx setup
                 // only hides the remote-talk button; the config flag keeps working.
                 RemoteTalkUi.TryRegister();
@@ -1016,6 +1024,7 @@ namespace FreeBattleSize
                 RuntimeState.MountDeathPatched = false;
                 RuntimeState.AgentSlotBudgetPatched = false;
                 RuntimeState.ClanArmyJoinBlockPatched = false;
+                RuntimeState.RtsOrderUiPatched = false;
                 RuntimeState.LogException("PATCH_FAILED_DISABLED", ex);
             }
         }

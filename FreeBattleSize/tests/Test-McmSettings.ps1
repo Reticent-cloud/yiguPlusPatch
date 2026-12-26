@@ -146,7 +146,7 @@ Check ($references -contains 'Bannerlord.UIExtenderEx') 'assembly references Ban
 Check ($references -contains 'SandBox.View' -and $references -contains 'TaleWorlds.ScreenSystem') 'assembly references SandBox.View and TaleWorlds.ScreenSystem for the map-conversation guard'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.19-rts-command') 'runtime version is yigupluspatch/0.2.19-rts-command'
+Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.20-rts-vanilla-orders') 'runtime version is yigupluspatch/0.2.20-rts-vanilla-orders'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -252,7 +252,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# yiguPlusPatch 0.2.19')) 'shipped config.txt header names 0.2.18'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.20')) 'shipped config.txt header names 0.2.18'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -519,7 +519,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.19')) 'created config is enabled with 2500 and v0.2.18 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.20')) 'created config is enabled with 2500 and v0.2.18 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1260,7 +1260,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# yiguPlusPatch 0.2.19')) 'shipped config.txt header names 0.2.18'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.20')) 'shipped config.txt header names 0.2.18'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1279,7 +1279,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.18 header'
+Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.20') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.18 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1352,7 +1352,7 @@ try {
         Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.19') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.18 header'
+            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.20') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.18 header'
         }
     }
 } finally {
@@ -1540,7 +1540,7 @@ if ($null -ne $budgetMaxProp) {
 }
 
 if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
-    Check ($originalText.Contains('# yiguPlusPatch 0.2.19')) 'shipped config.txt header names 0.2.18'
+    Check ($originalText.Contains('# yiguPlusPatch 0.2.20')) 'shipped config.txt header names 0.2.18'
     Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
     Invoke-LoadConfig
     Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
@@ -1568,7 +1568,7 @@ if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.18 header'
+    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.20') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.18 header'
 }
 
 $setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
@@ -1662,7 +1662,7 @@ if ($budgetUiReady) {
         Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshBudgetCfg)) {
             $bFreshText = Read-Text $freshBudgetCfg
-            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.19') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.18 header'
+            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.20') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -1871,7 +1871,7 @@ if ($null -ne $remoteField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $remoteDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.18 header'
+    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.20') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.18 header'
 }
 
 $remoteProp = $settingsType.GetProperty('EncyclopediaRemoteTalkEnabled')
@@ -1959,7 +1959,7 @@ if ($remoteUiReady) {
         Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshRemoteCfg)) {
             $rFreshText = Read-Text $freshRemoteCfg
-            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.19') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.18 header'
+            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.20') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2135,7 +2135,7 @@ if ($null -ne $recallField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $recallDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.18 header'
+    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.20') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.18 header'
 }
 
 $recallProp = $settingsType.GetProperty('ClanRecallAllEnabled')
@@ -2211,7 +2211,7 @@ if ($recallUiReady) {
         Check ([IO.File]::Exists($freshRecallCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshRecallCfg)) {
             $raFreshText = Read-Text $freshRecallCfg
-            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.19') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.18 header'
+            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.20') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2332,7 +2332,7 @@ if ($null -ne $armyBlockField -and $null -ne $armyBlockPatchedField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $armyBlockDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($armyBlockDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $armyBlockDefaultText.Contains('clan_army_join_block_enabled=true')) 'DefaultConfigText ships the army-block toggle under the v0.2.18 header'
+    Check ($armyBlockDefaultText.StartsWith('# yiguPlusPatch 0.2.20') -and $armyBlockDefaultText.Contains('clan_army_join_block_enabled=true')) 'DefaultConfigText ships the army-block toggle under the v0.2.18 header'
 }
 
 $armyBlockProp = $settingsType.GetProperty('ClanArmyJoinBlockEnabled')
@@ -2408,7 +2408,7 @@ if ($armyBlockUiReady) {
         Check ([IO.File]::Exists($freshAbCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshAbCfg)) {
             $abFreshText = Read-Text $freshAbCfg
-            Check ($abFreshText.StartsWith('# yiguPlusPatch 0.2.19') -and $abFreshText.Contains('clan_army_join_block_enabled=true')) 'first-save default config ships army-block enabled under the v0.2.18 header'
+            Check ($abFreshText.StartsWith('# yiguPlusPatch 0.2.20') -and $abFreshText.Contains('clan_army_join_block_enabled=true')) 'first-save default config ships army-block enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2465,7 +2465,7 @@ $logField.SetValue($null, $log)
 Invoke-LoadConfig
 if ($null -ne $rtsField) {
     Check ([bool]$rtsField.GetValue($null)) 'RuntimeState.RtsCameraEnabled defaults to true'
-    Check ($originalText.Contains('rts_camera_enabled=true') -and $originalText.Contains('# Command: LMB/1-8 select formation') -and $originalText.Contains('# Time: P pause, [ slow motion, ] fast forward, \ normal.') -and $originalText.Contains('same-formation ally is taken over')) 'shipped config.txt contains rts_camera_enabled and the v0.2.19 command/takeover/time comments'
+    Check ($originalText.Contains('rts_camera_enabled=true') -and $originalText.Contains('# Command: Backspace or F1-F9 opens the vanilla order interface') -and $originalText.Contains('# Time: T pause, [ slow motion, ] fast forward, = normal.') -and $originalText.Contains('same-formation ally is taken over') -and $originalText.Contains('fail-open Harmony scope patch')) 'shipped config.txt contains rts_camera_enabled and the v0.2.20 vanilla-order/HUD/time comments'
 
     [IO.File]::WriteAllText($cfg, $originalText.Replace('rts_camera_enabled=true', 'rts_camera_enabled=false'), [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
@@ -2479,7 +2479,7 @@ if ($null -ne $rtsField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $rtsDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($rtsDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $rtsDefaultText.Contains('rts_camera_enabled=true') -and $rtsDefaultText.Contains('Command: LMB/1-8') -and $rtsDefaultText.Contains('Time: P pause') -and $rtsDefaultText.Contains('same-formation ally')) 'DefaultConfigText ships the RTS camera/command/takeover/time toggles under the v0.2.19 header'
+    Check ($rtsDefaultText.StartsWith('# yiguPlusPatch 0.2.20') -and $rtsDefaultText.Contains('rts_camera_enabled=true') -and $rtsDefaultText.Contains('Command: Backspace or F1-F9 opens the vanilla order interface') -and $rtsDefaultText.Contains('Time: T pause') -and $rtsDefaultText.Contains('same-formation ally') -and $rtsDefaultText.Contains('fail-open Harmony scope patch')) 'DefaultConfigText ships the v0.2.20 RTS camera/vanilla-order/HUD/takeover/time defaults'
 }
 
 $rtsProp = $settingsType.GetProperty('RtsCameraEnabled')
@@ -2492,7 +2492,7 @@ if ($null -ne $rtsProp) {
         Check ($rtsAttr[0].DisplayName -ceq 'RTS 自由视角与指挥系统（战斗按 F10 切换）') 'MCM RTS-camera toggle label'
         Check (-not $rtsAttr[0].RequireRestart) 'MCM RTS-camera toggle does not require a restart'
         $rtsHint = [string]$rtsAttr[0].HintText
-        Check ($rtsHint.Contains('F10') -and $rtsHint.Contains('WASD') -and $rtsHint.Contains('右键拖动') -and $rtsHint.Contains('1-8') -and $rtsHint.Contains('暂停') -and $rtsHint.Contains('阵亡') -and $rtsHint.Contains('接管') -and $rtsHint.Contains('config.txt') -and $rtsHint.Contains('无需重启')) 'MCM RTS-camera toggle hint states hotkey, command/takeover/time controls, persistence and restart policy'
+        Check ($rtsHint.Contains('F10') -and $rtsHint.Contains('WASD') -and $rtsHint.Contains('右键拖动') -and $rtsHint.Contains('F1-F9') -and $rtsHint.Contains('原版指挥') -and $rtsHint.Contains('常驻') -and $rtsHint.Contains('兵牌') -and $rtsHint.Contains('暂停') -and $rtsHint.Contains('阵亡') -and $rtsHint.Contains('接管') -and $rtsHint.Contains('config.txt') -and $rtsHint.Contains('无需重启')) 'MCM RTS-camera toggle hint states hotkeys, vanilla order UI, persistent cards, takeover/time controls, persistence and restart policy'
     }
     Check ($rtsGroupAttr.Count -eq 1 -and $rtsGroupAttr[0].GroupName -ceq 'RTS 自由视角与指挥' -and $rtsGroupAttr[0].GroupOrder -eq 7) 'MCM RTS-camera property group is RTS 自由视角与指挥 order 7'
     $rtsNew2 = [Activator]::CreateInstance($settingsType)
@@ -2612,9 +2612,10 @@ if ($null -ne $rtsMathType) {
     if ($null -ne $yawMouse -and $null -ne $pitchMouse -and $null -ne $distScroll) {
         Check ([Math]::Abs([double]([single]$yawMouse.Invoke($null, [object[]]@([single]0.0, [single]100.0))) + 0.22) -lt 0.01) 'mouse X rotates yaw (100px -> -0.22 rad)'
         Check ([Math]::Abs([double]([single]$pitchMouse.Invoke($null, [object[]]@([single]0.85, [single](-100.0)))) - 0.63) -lt 0.01) 'mouse Y tilts pitch (100px up -> 0.63 rad)'
-        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single]1.0))) - 28.0) -lt 0.01) 'wheel up brings the camera closer (38 -> 28)'
-        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single]100.0))) - 10.0) -lt 0.01) 'wheel zoom clamps at minimum distance'
-        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single](-100.0)))) - 260.0) -lt 0.01) 'wheel zoom clamps at maximum distance'
+        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single]120.0))) - 28.0) -lt 0.01) 'one wheel notch (raw 120) brings the camera closer (38 -> 28)'
+        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single]60.0))) - 33.0) -lt 0.01) 'half-notch raw scroll moves half as much (38 -> 33)'
+        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single]12000.0))) - 10.0) -lt 0.01) 'wheel zoom clamps at minimum distance'
+        Check ([Math]::Abs([double]([single]$distScroll.Invoke($null, [object[]]@([single]38.0, [single](-12000.0)))) - 260.0) -lt 0.01) 'wheel zoom clamps at maximum distance'
     }
 }
 if ($null -ne $rtsBehaviorType) {
@@ -2697,6 +2698,189 @@ if ($null -ne $rtsMouseLayerType) {
     Check ($rtsMouseLayerType.BaseType.FullName -ceq 'TaleWorlds.ScreenSystem.ScreenLayer') 'RtsMouseLayer derives from ScreenLayer'
     Check ($rtsMouseLayerType.IsSealed) 'RtsMouseLayer is sealed'
     Check (@($rtsMouseLayerType.GetConstructors($instance)).Count -ge 1) 'RtsMouseLayer has an internal constructor'
+}
+
+# --- RTS vanilla order UI + persistent HUD contract (v0.2.20) -----------------
+$rtsOrderUiPatchedField = $rt.GetField('RtsOrderUiPatched', $static)
+Check ($null -ne $rtsOrderUiPatchedField) 'RuntimeState.RtsOrderUiPatched exists'
+$orderUiPatchType = $asm.GetType('FreeBattleSize.RtsOrderUiPatch', $false)
+$orderUiHelperType = $asm.GetType('FreeBattleSize.RtsOrderUi', $false)
+$hudMixinType = $asm.GetType('FreeBattleSize.FbsRtsHudMixin', $false)
+$hudCardType = $asm.GetType('FreeBattleSize.FbsRtsHudCardVM', $false)
+$hudPrefabType = $asm.GetType('FreeBattleSize.FbsRtsHudPrefabExtension', $false)
+Check ($null -ne $orderUiPatchType) 'RtsOrderUiPatch type exists'
+Check ($null -ne $orderUiHelperType) 'RtsOrderUi helper type exists'
+Check ($null -ne $hudMixinType) 'FbsRtsHudMixin type exists'
+Check ($null -ne $hudCardType) 'FbsRtsHudCardVM type exists'
+Check ($null -ne $hudPrefabType) 'FbsRtsHudPrefabExtension type exists'
+
+if ($null -ne $orderUiPatchType) {
+    $orderUiInstall = $orderUiPatchType.GetMethod('TryInstall', $static)
+    Check ($null -ne $orderUiInstall) 'RtsOrderUiPatch.TryInstall(Harmony) exists'
+    if ($null -ne $orderUiInstall) {
+        $orderUiInstallParams = @($orderUiInstall.GetParameters())
+        Check ($orderUiInstallParams.Count -eq 1 -and $orderUiInstallParams[0].ParameterType -eq $harmonyType) 'RtsOrderUiPatch.TryInstall takes one Harmony argument'
+        $orderUiHarmonyId = 'freebattlesize.offline-rts-order-ui-contract'
+        $orderUiHarmony = [Activator]::CreateInstance($harmonyType, [object[]]@($orderUiHarmonyId))
+        $savedEnabledForOrderUi = [bool](Get-Field 'Enabled')
+        $savedRtsForOrderUi = [bool](Get-Field 'RtsCameraEnabled')
+        try {
+            Set-Field 'Enabled' $true
+            if ($null -ne $rtsField) { $rtsField.SetValue($null, $true) }
+            $orderUiOk = [bool]$orderUiInstall.Invoke($null, [object[]]@($orderUiHarmony))
+            Check $orderUiOk 'RtsOrderUiPatch.TryInstall returns true on real game assemblies'
+            if ($null -ne $rtsOrderUiPatchedField) {
+                Check ([bool]$rtsOrderUiPatchedField.GetValue($null)) 'TryInstall marks RuntimeState.RtsOrderUiPatched=true'
+            }
+            $orderUiLog = Get-LogText $log
+            Check ($orderUiLog.Contains('RTS_ORDER_UI_PATCH_OK harmony=' + $orderUiHarmonyId + ' target=Agent.get_IsPlayerControlled,') -and $orderUiLog.Contains('protected_targets_untouched=MissionOrderVM.CheckCanBeOpened')) 'RTS_ORDER_UI_PATCH_OK records targets and the untouched YiGu-protected method'
+
+            $agentTypeForUi = $mbAsm.GetType('TaleWorlds.MountAndBlade.Agent', $true)
+            $isPlayerControlledGetter = $agentTypeForUi.GetProperty('IsPlayerControlled', $instance).GetGetMethod($true)
+            $ipcPatches = $getPatchInfo.Invoke($null, [object[]]@($isPlayerControlledGetter))
+            $ourIpcPrefixes = @()
+            if ($null -ne $ipcPatches) {
+                $ourIpcPrefixes = @($ipcPatches.Prefixes | Where-Object {
+                    $_.owner -ceq $orderUiHarmonyId -and $_.PatchMethod.Name -ceq 'IsPlayerControlledPrefix'
+                })
+            }
+            Check ($ourIpcPrefixes.Count -eq 1) 'Harmony has exactly one scoped prefix on Agent.get_IsPlayerControlled'
+
+            $vmAsmForUi = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'TaleWorlds.MountAndBlade.ViewModelCollection' } | Select-Object -First 1
+            if ($null -eq $vmAsmForUi) { $vmAsmForUi = [Reflection.Assembly]::LoadFrom((Join-Path $script:GameBinProbe 'TaleWorlds.MountAndBlade.ViewModelCollection.dll')) }
+            $missionOrderVmType = $vmAsmForUi.GetType('TaleWorlds.MountAndBlade.ViewModelCollection.Order.MissionOrderVM', $true)
+            $checkCanBeOpenedTarget = $missionOrderVmType.GetMethod('CheckCanBeOpened', $instance)
+            $checkCanInfo = $getPatchInfo.Invoke($null, [object[]]@($checkCanBeOpenedTarget))
+            $oursOnProtectedCheck = 0
+            if ($null -ne $checkCanInfo) {
+                $oursOnProtectedCheck = @($checkCanInfo.Prefixes | Where-Object { $_.owner -ceq $orderUiHarmonyId }).Count +
+                    @($checkCanInfo.Postfixes | Where-Object { $_.owner -ceq $orderUiHarmonyId }).Count
+            }
+            Check ($oursOnProtectedCheck -eq 0) 'RtsOrderUiPatch never patches YiGu-protected MissionOrderVM.CheckCanBeOpened'
+
+            foreach ($methodSpec in @(
+                @('OpenToggleOrder', [Type[]]@([bool], [bool])),
+                @('Update', [Type[]]@()),
+                @('TrySelectOrderSet', [Type[]]@($vmAsmForUi.GetType('TaleWorlds.MountAndBlade.ViewModelCollection.Order.OrderSetVM', $true))),
+                @('OnTroopFormationSelected', [Type[]]@([int])),
+                @('OnTroopHighlightSelection', [Type[]]@([bool]))
+            )) {
+                $targetMethod = $missionOrderVmType.GetMethod($methodSpec[0], [Type[]]$methodSpec[1])
+                $info = if ($null -ne $targetMethod) { $getPatchInfo.Invoke($null, [object[]]@($targetMethod)) } else { $null }
+                $scopePrefixes = @()
+                $scopePostfixes = @()
+                if ($null -ne $info) {
+                    $scopePrefixes = @($info.Prefixes | Where-Object { $_.owner -ceq $orderUiHarmonyId -and $_.PatchMethod.Name -ceq 'EnterOrderUiScope' })
+                    $scopePostfixes = @($info.Postfixes | Where-Object { $_.owner -ceq $orderUiHarmonyId -and $_.PatchMethod.Name -ceq 'ExitOrderUiScope' })
+                }
+                Check ($scopePrefixes.Count -eq 1 -and $scopePostfixes.Count -eq 1) ('MissionOrderVM.' + $methodSpec[0] + ' is wrapped by EnterOrderUiScope/ExitOrderUiScope')
+            }
+
+            $ipcPrefixMethod = $orderUiPatchType.GetMethod('IsPlayerControlledPrefix', $static -bor $instance)
+            Check ($null -ne $ipcPrefixMethod) 'RtsOrderUiPatch.IsPlayerControlledPrefix exists'
+            if ($null -ne $ipcPrefixMethod) {
+                $ipcParams = @($ipcPrefixMethod.GetParameters())
+                Check ($ipcParams.Count -eq 2 -and $ipcParams[0].ParameterType -eq $agentTypeForUi -and $ipcParams[1].ParameterType.IsByRef -and $ipcParams[1].ParameterType.GetElementType() -eq [bool]) 'IsPlayerControlledPrefix signature is (Agent, ref bool)'
+                $ipcArgs = [object[]]@($null, $false)
+                $ipcResult = [bool]$ipcPrefixMethod.Invoke($null, $ipcArgs)
+                Check ($ipcResult -and (-not [bool]$ipcArgs[1])) 'IsPlayerControlledPrefix fails open for a null agent'
+            }
+            $resetScopeMethod = $orderUiPatchType.GetMethod('ResetScope', $static)
+            Check ($null -ne $resetScopeMethod) 'RtsOrderUiPatch.ResetScope exists'
+            if ($null -ne $resetScopeMethod) {
+                try { [void]$resetScopeMethod.Invoke($null, @()); $scopeResetOk = $true } catch { $scopeResetOk = $false }
+                Check $scopeResetOk 'ResetScope is safe to call offline'
+            }
+        } finally {
+            Set-Field 'Enabled' $savedEnabledForOrderUi
+            if ($null -ne $rtsField) { $rtsField.SetValue($null, $savedRtsForOrderUi) }
+        }
+    }
+}
+
+if ($null -ne $orderUiHelperType) {
+    $updateHelper = $orderUiHelperType.GetMethod('Update', $static)
+    $closeHelper = $orderUiHelperType.GetMethod('Close', $static)
+    Check ($null -ne $updateHelper -and $null -ne $closeHelper) 'RtsOrderUi.Update/Close helpers exist'
+    if ($null -ne $updateHelper -and $null -ne $closeHelper) {
+        try { [void]$updateHelper.Invoke($null, [object[]]@($null, $false)); $helperNullOk = $true } catch { $helperNullOk = $false }
+        try { [void]$closeHelper.Invoke($null, [object[]]@($null)); if ($helperNullOk) { $helperNullOk = $true } } catch { $helperNullOk = $false }
+        Check $helperNullOk 'RtsOrderUi.Update/Close are inert for a null mission'
+    }
+}
+
+if ($null -ne $hudCardType) {
+    Check ($hudCardType.BaseType.FullName -ceq 'TaleWorlds.Library.ViewModel') 'FbsRtsHudCardVM derives from ViewModel'
+    $cardDsNames = @($hudCardType.GetProperties($instance) | Where-Object {
+        @($_.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'DataSourceProperty' }).Count -gt 0
+    } | ForEach-Object { $_.Name })
+    $cardBound = @('FbsCardFormationClass', 'FbsCardLabel', 'FbsCardKey', 'FbsCardCount', 'FbsCardSelected')
+    Check (@($cardBound | Where-Object { $cardDsNames -notcontains $_ }).Count -eq 0) 'FbsRtsHudCardVM exposes all five FbsCard DataSource properties'
+}
+
+$hudMixinDsNames = @()
+if ($null -ne $hudMixinType) {
+    $mixinAttrs = @($hudMixinType.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'ViewModelMixinAttribute' })
+    Check ($mixinAttrs.Count -eq 1) 'FbsRtsHudMixin has one ViewModelMixin attribute'
+    $hudMixinDsNames = @($hudMixinType.GetProperties($instance) | Where-Object {
+        @($_.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'DataSourceProperty' }).Count -gt 0
+    } | ForEach-Object { $_.Name })
+    $hudMixinBound = @('FbsRtsHudVisible', 'FbsRtsCards', 'FbsRtsHintLine1', 'FbsRtsHintLine2', 'FbsRtsHintLine3', 'FbsRtsHintLine4', 'FbsRtsHintLine5', 'FbsRtsStatusText')
+    Check (@($hudMixinBound | Where-Object { $hudMixinDsNames -notcontains $_ }).Count -eq 0) 'FbsRtsHudMixin exposes visible/cards/five hint lines/status DataSource properties'
+    Check ($null -ne $hudMixinType.GetField('Current', $static)) 'FbsRtsHudMixin keeps a static Current instance'
+}
+
+if ($null -ne $hudPrefabType) {
+    $hudPrefabAttrs = @($hudPrefabType.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'PrefabExtensionAttribute' })
+    Check ($hudPrefabAttrs.Count -eq 1) 'FbsRtsHudPrefabExtension has one PrefabExtension attribute'
+    if ($hudPrefabAttrs.Count -eq 1) {
+        Check ($hudPrefabAttrs[0].Movie -ceq 'FormationMarker') 'HUD prefab extension registers for the FormationMarker movie'
+        Check ([string]$hudPrefabAttrs[0].XPath -match "Widget\[@DataSource='\{Targets\}'\]") 'HUD prefab extension anchors on the Targets widget'
+    }
+    $hudPrefabInstance = [Activator]::CreateInstance($hudPrefabType)
+    $hudTypeProp = $hudPrefabType.GetProperty('Type')
+    Check ($null -ne $hudTypeProp -and [string]$hudTypeProp.GetValue($hudPrefabInstance) -ceq 'Append') 'HUD insert type is Append (sibling after Targets markers)'
+    $hudContentMethod = $hudPrefabType.GetMethod('GetPrefabExtension', $instance)
+    Check ($null -ne $hudContentMethod) 'HUD prefab extension exposes GetPrefabExtension'
+    if ($null -ne $hudContentMethod) {
+        $hudNode = $hudContentMethod.Invoke($hudPrefabInstance, @())
+        Check ($null -ne $hudNode -and $hudNode.Name -ceq 'Widget' -and $hudNode.GetAttribute('Id') -ceq 'FbsRtsHud') 'HUD prefab content is one Widget Id=FbsRtsHud'
+        if ($null -ne $hudNode) {
+            Check ($hudNode.GetAttribute('IsVisible') -ceq '@FbsRtsHudVisible' -and $hudNode.GetAttribute('DoNotAcceptEvents') -ceq 'true') 'HUD root binds visibility and never accepts input events'
+            $cardList = $hudNode.SelectSingleNode(".//ListPanel[@DataSource='{FbsRtsCards}']")
+            Check ($null -ne $cardList) 'HUD contains the FbsRtsCards ListPanel'
+            $classWidget = $hudNode.SelectSingleNode('.//OrderFormationClassVisualBrushWidget')
+            Check ($null -ne $classWidget -and $classWidget.GetAttribute('FormationClassValue') -ceq '@FbsCardFormationClass' -and $classWidget.GetAttribute('Brush') -ceq 'Order.Troop.Icon') 'HUD card icon uses OrderFormationClassVisualBrushWidget with formation-class icon binding'
+            $countWidget = $hudNode.SelectSingleNode(".//TextWidget[@IntText='@FbsCardCount']")
+            $labelWidget = $hudNode.SelectSingleNode(".//TextWidget[@Text='@FbsCardLabel']")
+            $keyWidget = $hudNode.SelectSingleNode(".//TextWidget[@Text='@FbsCardKey']")
+            Check ($null -ne $countWidget -and $null -ne $labelWidget -and $null -ne $keyWidget) 'HUD card shows count, formation type label and hotkey number'
+            $highlightWidget = $hudNode.SelectSingleNode(".//BrushWidget[@IsVisible='@FbsCardSelected']")
+            Check ($null -ne $highlightWidget -and $highlightWidget.GetAttribute('Brush') -ceq 'Order.Card.Highlight.Melee') 'HUD card selected highlight binds FbsCardSelected'
+            $hintNodes = @($hudNode.SelectNodes(".//TextWidget[@Text='@FbsRtsHintLine1' or @Text='@FbsRtsHintLine2' or @Text='@FbsRtsHintLine3' or @Text='@FbsRtsHintLine4' or @Text='@FbsRtsHintLine5']"))
+            Check ($hintNodes.Count -eq 5) 'HUD renders all five persistent hint lines'
+            $statusNode = $hudNode.SelectSingleNode(".//TextWidget[@Text='@FbsRtsStatusText']")
+            Check ($null -ne $statusNode) 'HUD renders the live FbsRtsStatusText line'
+            if ($hudMixinType -ne $null -and $hudCardType -ne $null) {
+                $allBoundProps = @($hudMixinDsNames + $cardDsNames)
+                $boundRefs = @([regex]::Matches($hudNode.OuterXml, '@(Fbs[A-Za-z0-9]+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+                $missingHudBindings = @($boundRefs | Where-Object { $allBoundProps -notcontains $_ })
+                Check ($missingHudBindings.Count -eq 0) 'every @Fbs binding in the HUD XML resolves to a mixin/card DataSource property'
+            }
+        }
+    }
+}
+
+$nativeFormationMarkerPath = Join-Path $gameRoot 'Modules\Native\GUI\Prefabs\Mission\FormationMarker.xml'
+if ([IO.File]::Exists($nativeFormationMarkerPath)) {
+    [xml]$nativeMarkerXml = Get-Content -LiteralPath $nativeFormationMarkerPath -Raw -Encoding UTF8
+    $nativeTargetsNodes = @($nativeMarkerXml.SelectNodes("//Widget[@DataSource='{Targets}']"))
+    Check ($nativeTargetsNodes.Count -eq 1) 'HUD anchor Widget[@DataSource={Targets}] matches exactly once in vanilla FormationMarker.xml'
+}
+$widgetsAssemblyPath = Join-Path $gameRoot 'bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.GauntletUI.Widgets.dll'
+if ([IO.File]::Exists($widgetsAssemblyPath)) {
+    $widgetsAsm = [Reflection.Assembly]::LoadFrom($widgetsAssemblyPath)
+    Check ($null -ne $widgetsAsm.GetType('TaleWorlds.MountAndBlade.GauntletUI.Widgets.Mission.Order.OrderFormationClassVisualBrushWidget', $false)) 'OrderFormationClassVisualBrushWidget exists for the HUD card icon'
 }
 
 

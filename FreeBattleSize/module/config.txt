@@ -1,4 +1,4 @@
-# yiguPlusPatch 0.2.19 native-core with in-game MCM options.
+# yiguPlusPatch 0.2.20 native-core with in-game MCM options.
 # enabled=false skips the native instruction patch and the managed override.
 enabled=true
 # Requested soldiers for the player's side in a field battle.
@@ -35,9 +35,10 @@ clan_recall_all_enabled=true
 clan_army_join_block_enabled=true
 # RTS free camera + command/takeover/time control: press F10 in a battle to toggle.
 # Camera: WASD pan, RMB drag or Q/E rotate, wheel/Space/Z altitude, Shift faster.
-# Command: LMB/1-8 select formation (Shift adds), RMB ground = move, RMB enemy/middle = charge target,
-# C charge, H hold, F follow, V fire at will, B hold fire, 0 all, Delete clear, G take control.
-# Time: P pause, [ slow motion, ] fast forward, \ normal. Your character is AI-controlled;
+# Command: Backspace or F1-F9 opens the vanilla order interface (mouse enabled, persistent troop cards);
+# 1-8/LMB select formation, 0 all, Delete clear; RMB ground = move, RMB enemy = charge; G take control.
+# Time: T pause, [ slow motion, ] fast forward, = normal. Your character is AI-controlled;
 # if they fall, a same-formation ally is taken over automatically while in RTS view.
-# No Harmony patches; uses the vanilla MissionScreen custom camera hook. No restart needed.
+# Camera: vanilla MissionScreen.CustomCamera. Order UI: one fail-open Harmony scope patch (no YiGu-protected target).
+# No restart needed.
 rts_camera_enabled=true

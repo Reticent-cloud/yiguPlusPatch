@@ -35,6 +35,7 @@ namespace FreeBattleSize
         internal const float PitchMouseSensitivity = 0.0022f;
         internal const float KeyRotateSpeed = 1.6f;
         internal const float ZoomPerScroll = 10f;
+        internal const float ScrollNotch = 120f;
         internal const float MinPanSpeed = 12f;
         internal const float PanSpeedPerDistance = 0.22f;
         internal const float ShiftMultiplier = 3.5f;
@@ -126,7 +127,10 @@ namespace FreeBattleSize
 
         internal static float DistanceAfterScroll(float distance, float scroll)
         {
-            return ClampDistance(distance - scroll * ZoomPerScroll);
+            // Input.DeltaMouseScroll is raw wheel units (~120 per notch); scale
+            // it to notches before applying ZoomPerScroll so one notch does not
+            // slam the camera straight to the min/max distance.
+            return ClampDistance(distance - (scroll / ScrollNotch) * ZoomPerScroll);
         }
     }
 
@@ -254,6 +258,13 @@ namespace FreeBattleSize
     {
         private const int TimeSpeedRequestId = 1381266177;
 
+        private static RtsCameraBehavior _activeInstance;
+
+        internal static bool IsRtsViewActive
+        {
+            get { return _activeInstance != null && _activeInstance._active; }
+        }
+
         private static readonly FieldInfo FormationPlayerOwnerField =
             typeof(Formation).GetField("_playerOwner", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -298,6 +309,7 @@ namespace FreeBattleSize
         private bool _takeoverWaitLogged;
         private float _nextTakeoverAttemptTime;
         private float _nextHighlightRefreshTime;
+        private float _fallbackHelpAt;
 
         private Formation _targetFormation;
         private readonly List<Agent> _highlightedAgents = new List<Agent>();
@@ -336,6 +348,7 @@ namespace FreeBattleSize
                     _hasInputFrame = true;
                     _lastInputFrame = frameNo;
                     _lastInputTime = appTime;
+                    RtsOrderUiPatch.ResetScope();
 
                     // MBCommon.IsPaused is used by the escape menu / engine pause
                     // (our own MissionState pause does not set it), so never process
@@ -362,6 +375,7 @@ namespace FreeBattleSize
                         }
                         else if (!enginePaused && ReferenceEquals(ScreenManager.TopScreen, _screen))
                         {
+                            RtsOrderUi.Update(mission, true);
                             CheckCommanderAndTakeover(mission, appTime);
                             if (_active)
                             {
@@ -383,6 +397,7 @@ namespace FreeBattleSize
                             _rmbDown = false;
                             _rmbDragging = false;
                         }
+                        if (_active) UpdateHud(mission);
                     }
                 }
                 if (!_active) return;
@@ -487,6 +502,7 @@ namespace FreeBattleSize
             screen.CustomCamera = cam;
             _screen = screen;
             _active = true;
+            _activeInstance = this;
 
             _rmbDown = false;
             _rmbDragging = false;
@@ -535,6 +551,7 @@ namespace FreeBattleSize
             ClearHighlights();
             RefreshHighlights(mission);
             _nextHighlightRefreshTime = MBCommon.GetApplicationTime() + 2f;
+            _fallbackHelpAt = MBCommon.GetApplicationTime() + 5f;
             ShowHelp();
             RuntimeState.Log("RTS_CAMERA_ON focus_x=" + _focusX.ToString("F1", CultureInfo.InvariantCulture)
                 + " focus_y=" + _focusY.ToString("F1", CultureInfo.InvariantCulture)
@@ -551,8 +568,8 @@ namespace FreeBattleSize
             {
                 MessageManager.DisplayMultilineMessage(
                     "RTS: F10 退出 | WASD 平移 | 右键拖动/QE 旋转 | 滚轮/空格/Z 高度 | Shift 加速\n"
-                    + "指挥: 左键/1-8 选编队(Shift加选) | 右键地面移动 | 右键敌军/中键集中冲锋 | C冲锋 H坚守 F跟随 V射击 B停火\n"
-                    + "时间: P暂停 [慢速 ]快进 \\正常 | G接管士兵并退出视角 | 0全选 Delete取消选择",
+                    + "指挥: Backspace 或 F1-F9 打开原版指挥界面（鼠标可点兵牌/命令） | 1-8选编队(Ctrl加选) 0全选 | 右键地面移动 | 右键敌军集中冲锋\n"
+                    + "时间: T暂停 [慢速 ]快进 =正常 | G接管士兵并退出视角 | Delete取消选择",
                     uint.MaxValue);
             }
             catch
@@ -562,28 +579,43 @@ namespace FreeBattleSize
 
         private void HandleHotkeysAndTime(Mission mission)
         {
-            if (TWInput.IsKeyPressed(InputKey.P)) TogglePause(mission);
+            if (TWInput.IsKeyPressed(InputKey.T)) TogglePause(mission);
             if (TWInput.IsKeyPressed(InputKey.OpenBraces)) ToggleSlowMotion(mission);
             if (TWInput.IsKeyPressed(InputKey.CloseBraces)) ToggleFastForward(mission);
-            if (TWInput.IsKeyPressed(InputKey.BackSlash)) ResetTimeControl(mission, true);
+            if (TWInput.IsKeyPressed(InputKey.Equals)) ResetTimeControl(mission, true);
 
-            // Leave the vanilla order menu (F1-F8) alone while it is open.
+            // Leave the vanilla order menu and its keys (Backspace/F1-F9, mouse,
+            // 0-8 formation selection, Ctrl add) entirely to the game's own
+            // MissionOrderUIHandler while it is open.
             if (mission.IsOrderMenuOpen || mission.IsTransferMenuOpen) return;
 
-            bool add = IsAddModifierDown();
-            if (TWInput.IsKeyPressed(InputKey.D0)) SelectAllFormations(mission);
-            for (int i = 0; i < FormationDigitKeys.Length; i++)
-            {
-                if (TWInput.IsKeyPressed(FormationDigitKeys[i])) SelectFormationByIndex(mission, i, add);
-            }
             if (TWInput.IsKeyPressed(InputKey.Delete)) ClearFormationSelection(mission);
-
-            if (TWInput.IsKeyPressed(InputKey.C)) IssueSimpleOrder(mission, OrderType.Charge, "冲锋");
-            if (TWInput.IsKeyPressed(InputKey.H)) IssueSimpleOrder(mission, OrderType.StandYourGround, "坚守");
-            if (TWInput.IsKeyPressed(InputKey.F)) IssueSimpleOrder(mission, OrderType.FollowMe, "跟随我");
-            if (TWInput.IsKeyPressed(InputKey.V)) IssueSimpleOrder(mission, OrderType.FireAtWill, "自由射击");
-            if (TWInput.IsKeyPressed(InputKey.B)) IssueSimpleOrder(mission, OrderType.HoldFire, "停火");
             if (TWInput.IsKeyPressed(InputKey.G)) ManualTakeover(mission);
+        }
+
+        private string BuildTimeStatusText()
+        {
+            bool paused = _timePausedByRts
+                || (MissionState.Current != null && MissionState.Current.Paused);
+            if (paused) return "暂停";
+            if (_slowMotionAdded) return "慢速 x0.25";
+            if (_fastForwardByRts || (Mission.Current != null && Mission.Current.IsFastForward)) return "快进 10x";
+            return "正常";
+        }
+
+        private void UpdateHud(Mission mission)
+        {
+            if (RtsHud.Update(mission, true, BuildTimeStatusText()))
+            {
+                _fallbackHelpAt = 0f;
+                return;
+            }
+            float now = MBCommon.GetApplicationTime();
+            if (now >= _fallbackHelpAt)
+            {
+                ShowHelp();
+                _fallbackHelpAt = now + 10f;
+            }
         }
 
         private void UpdateInput(Mission mission, float dt)
@@ -1249,7 +1281,7 @@ namespace FreeBattleSize
             bool paused = !MissionState.Current.Paused;
             MissionState.Current.Paused = paused;
             _timePausedByRts = paused;
-            Notify(paused ? "RTS 已暂停（P 继续，镜头与指挥仍可用）" : "RTS 继续");
+            Notify(paused ? "RTS 已暂停（T 继续，镜头与指挥仍可用）" : "RTS 继续");
             RuntimeState.Log("RTS_TIME mode=" + (paused ? "pause" : "resume"));
         }
 
@@ -1271,7 +1303,8 @@ namespace FreeBattleSize
             }
             try
             {
-                mission.RemoveTimeSpeedRequest(TimeSpeedRequestId);
+                // Vanilla RemoveTimeSpeedRequest calls RemoveAt(-1) when the ID is
+                // absent, so only ever remove a request we know we added.
                 mission.AddTimeSpeedRequest(new Mission.TimeSpeedRequest(RtsCommandMath.SlowMotionFactor, TimeSpeedRequestId));
                 _slowMotionAdded = true;
                 Notify("RTS 慢速 x" + RtsCommandMath.SlowMotionFactor.ToString("0.##", CultureInfo.InvariantCulture));
@@ -1313,7 +1346,7 @@ namespace FreeBattleSize
             {
                 mission.SetFastForwardingFromUI(true);
                 _fastForwardByRts = true;
-                Notify("RTS 快进 10x（] 关闭，\\ 恢复正常）");
+                Notify("RTS 快进 10x（] 关闭，= 恢复正常）");
                 RuntimeState.Log("RTS_TIME mode=fast-on");
             }
             catch (Exception ex)
@@ -1644,8 +1677,13 @@ namespace FreeBattleSize
         {
             if (!_active) return;
             _active = false;
+            if (ReferenceEquals(_activeInstance, this)) _activeInstance = null;
             _rmbDown = false;
             _rmbDragging = false;
+            RtsOrderUi.Close(mission);
+            RtsOrderUi.Update(mission, false);
+            RtsOrderUiPatch.ResetScope();
+            RtsHud.Update(mission, false, "");
             ResetTimeControl(mission, false);
             ClearHighlights();
             _targetFormation = null;
@@ -1730,8 +1768,11 @@ namespace FreeBattleSize
         {
             bool wasActive = _active;
             _active = false;
+            if (ReferenceEquals(_activeInstance, this)) _activeInstance = null;
             _rmbDown = false;
             _rmbDragging = false;
+            RtsOrderUiPatch.ResetScope();
+            RtsHud.Update(null, false, "");
             // The mission is ending: never touch agents, only return the camera
             // and release any time-control state we added.
             _rtsControlledAgent = null;
