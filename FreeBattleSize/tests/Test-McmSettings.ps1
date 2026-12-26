@@ -146,7 +146,7 @@ Check ($references -contains 'Bannerlord.UIExtenderEx') 'assembly references Ban
 Check ($references -contains 'SandBox.View' -and $references -contains 'TaleWorlds.ScreenSystem') 'assembly references SandBox.View and TaleWorlds.ScreenSystem for the map-conversation guard'
 Check ($settingsType.IsPublic -and $settingsType.IsSealed) 'settings type is public sealed'
 Check ($settingsType.BaseType.IsGenericType -and $settingsType.BaseType.GetGenericArguments()[0] -eq $settingsType) 'settings derives from AttributeGlobalSettings<T>'
-Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.18-rts-camera') 'runtime version is yigupluspatch/0.2.18-rts-camera'
+Check ((Get-Field 'Version') -ceq 'yigupluspatch/0.2.19-rts-command') 'runtime version is yigupluspatch/0.2.19-rts-command'
 Check ((Get-Target) -eq 1500) 'RuntimeState.Target defaults to 1500'
 Check ((Get-SiegeTarget) -eq 1000) 'RuntimeState.SiegeTarget defaults to 1000'
 Check ((Get-Field 'SkillCapLimit') -eq 1024) 'RuntimeState.SkillCapLimit is 1024 (engine skill table size)'
@@ -252,7 +252,7 @@ Check ($rideToggleGroupAttr.Count -eq 1 -and $rideToggleGroupAttr[0].GroupName -
 
 # --- Loading the shipped config --------------------------------------------
 $originalText = Read-Text $cfg
-Check ($originalText.Contains('# yiguPlusPatch 0.2.18')) 'shipped config.txt header names 0.2.18'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.19')) 'shipped config.txt header names 0.2.18'
 Check ($originalText.Contains('player_skill_cap_enabled=true')) 'shipped config.txt contains player_skill_cap_enabled=true'
 Check ($originalText.Contains('siege_battle_size=1000')) 'shipped config.txt contains siege_battle_size=1000'
 Check ($originalText.Contains('player_riding_cap=330')) 'shipped config.txt contains player_riding_cap=330'
@@ -519,7 +519,7 @@ try {
     Check ($s.TargetBattleSize -eq 2500 -and (Get-Target) -eq 2500) 'first UI save without config.txt publishes 2500'
     Check ([IO.File]::Exists($freshCfg)) 'first UI save without config.txt creates it'
     $t = Read-Text $freshCfg
-    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.18')) 'created config is enabled with 2500 and v0.2.18 comments'
+    Check ($t.Contains('enabled=true') -and $t.Contains('target_battle_size=2500') -and $t.StartsWith('# yiguPlusPatch 0.2.19')) 'created config is enabled with 2500 and v0.2.18 comments'
     Check ($t.Contains('player_skill_cap_enabled=true') -and $t.Contains("Raise the main hero's learning limit")) 'created config ships the skill-cap lift enabled'
     Check ($t.Contains('siege_battle_size=1000') -and $t.Contains('sally-out')) 'created config ships the default siege/sally-out target 1000'
     Check ($t.Contains('player_riding_cap=330') -and $t.Contains('player_riding_cap_enabled=true')) 'created config ships default riding cap 330 enabled'
@@ -1260,7 +1260,7 @@ if ($hasKillUI) {
     Check ($newKillSettings.KillMountOnRiderDeath) 'new settings object reads runtime mount-death default true'
 }
 
-Check ($originalText.Contains('# yiguPlusPatch 0.2.18')) 'shipped config.txt header names 0.2.18'
+Check ($originalText.Contains('# yiguPlusPatch 0.2.19')) 'shipped config.txt header names 0.2.18'
 Check ($originalText.Contains('kill_mount_on_rider_death=true')) 'shipped config.txt contains kill_mount_on_rider_death=true'
 Invoke-LoadConfig
 Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'shipped config.txt loads the mount-death toggle as true'
@@ -1279,7 +1279,7 @@ Check ((Get-RideField 'KillMountOnRiderDeath') -eq $true) 'missing mount-death k
 Invoke-LoadConfig
 $mountDefaultMethod = $rt.GetMethod('DefaultConfigText', $static)
 $mountDefaultText = [string]$mountDefaultMethod.Invoke($null, @())
-Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.18 header'
+Check ($mountDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $mountDefaultText.Contains('kill_mount_on_rider_death=true')) 'DefaultConfigText ships the mount-death toggle true under the v0.2.18 header'
 
 $setKillMethod = $rt.GetMethod('TryApplyUiKillMountOnRiderDeath', $static)
 Check ($null -ne $setKillMethod) 'TryApplyUiKillMountOnRiderDeath(bool, out bool) exists'
@@ -1352,7 +1352,7 @@ try {
         Check ([IO.File]::Exists($freshMountCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshMountCfg)) {
             $freshMountText = Read-Text $freshMountCfg
-            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.18') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.18 header'
+            Check ($freshMountText.StartsWith('# yiguPlusPatch 0.2.19') -and $freshMountText.Contains('kill_mount_on_rider_death=true')) 'first-save default config ships mount-death enabled under the v0.2.18 header'
         }
     }
 } finally {
@@ -1540,7 +1540,7 @@ if ($null -ne $budgetMaxProp) {
 }
 
 if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
-    Check ($originalText.Contains('# yiguPlusPatch 0.2.18')) 'shipped config.txt header names 0.2.18'
+    Check ($originalText.Contains('# yiguPlusPatch 0.2.19')) 'shipped config.txt header names 0.2.18'
     Check ($originalText.Contains('agent_slot_budget_enabled=true') -and $originalText.Contains('max_agent_slots=4800')) 'shipped config.txt contains enabled agent-slot budget at 4800'
     Invoke-LoadConfig
     Check ([bool]$budgetEnabledField.GetValue($null) -and [int]$maxAgentsField.GetValue($null) -eq 4800) 'shipped config.txt loads agent-slot budget enabled at 4800'
@@ -1568,7 +1568,7 @@ if ($null -ne $maxAgentsField -and $null -ne $budgetEnabledField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $budgetDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.18 header'
+    Check ($budgetDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $budgetDefaultText.Contains('agent_slot_budget_enabled=true') -and $budgetDefaultText.Contains('max_agent_slots=4800')) 'DefaultConfigText ships the agent-slot budget under the v0.2.18 header'
 }
 
 $setBudgetToggle = $rt.GetMethod('TryApplyUiAgentSlotBudgetEnabled', $static)
@@ -1662,7 +1662,7 @@ if ($budgetUiReady) {
         Check ([IO.File]::Exists($freshBudgetCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshBudgetCfg)) {
             $bFreshText = Read-Text $freshBudgetCfg
-            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.18') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.18 header'
+            Check ($bFreshText.StartsWith('# yiguPlusPatch 0.2.19') -and $bFreshText.Contains('agent_slot_budget_enabled=true') -and $bFreshText.Contains('max_agent_slots=4800')) 'first-save default config ships agent-slot budget defaults under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -1871,7 +1871,7 @@ if ($null -ne $remoteField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $remoteDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.18 header'
+    Check ($remoteDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $remoteDefaultText.Contains('encyclopedia_remote_talk_enabled=true')) 'DefaultConfigText ships the remote-talk toggle under the v0.2.18 header'
 }
 
 $remoteProp = $settingsType.GetProperty('EncyclopediaRemoteTalkEnabled')
@@ -1959,7 +1959,7 @@ if ($remoteUiReady) {
         Check ([IO.File]::Exists($freshRemoteCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshRemoteCfg)) {
             $rFreshText = Read-Text $freshRemoteCfg
-            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.18') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.18 header'
+            Check ($rFreshText.StartsWith('# yiguPlusPatch 0.2.19') -and $rFreshText.Contains('encyclopedia_remote_talk_enabled=true')) 'first-save default config ships remote-talk enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2135,7 +2135,7 @@ if ($null -ne $recallField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $recallDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.18 header'
+    Check ($recallDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $recallDefaultText.Contains('clan_recall_all_enabled=true')) 'DefaultConfigText ships the recall-all toggle under the v0.2.18 header'
 }
 
 $recallProp = $settingsType.GetProperty('ClanRecallAllEnabled')
@@ -2211,7 +2211,7 @@ if ($recallUiReady) {
         Check ([IO.File]::Exists($freshRecallCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshRecallCfg)) {
             $raFreshText = Read-Text $freshRecallCfg
-            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.18') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.18 header'
+            Check ($raFreshText.StartsWith('# yiguPlusPatch 0.2.19') -and $raFreshText.Contains('clan_recall_all_enabled=true')) 'first-save default config ships recall-all enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2332,7 +2332,7 @@ if ($null -ne $armyBlockField -and $null -ne $armyBlockPatchedField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $armyBlockDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($armyBlockDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $armyBlockDefaultText.Contains('clan_army_join_block_enabled=true')) 'DefaultConfigText ships the army-block toggle under the v0.2.18 header'
+    Check ($armyBlockDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $armyBlockDefaultText.Contains('clan_army_join_block_enabled=true')) 'DefaultConfigText ships the army-block toggle under the v0.2.18 header'
 }
 
 $armyBlockProp = $settingsType.GetProperty('ClanArmyJoinBlockEnabled')
@@ -2408,7 +2408,7 @@ if ($armyBlockUiReady) {
         Check ([IO.File]::Exists($freshAbCfg)) 'first save without config.txt creates config.txt for v0.2.18'
         if ([IO.File]::Exists($freshAbCfg)) {
             $abFreshText = Read-Text $freshAbCfg
-            Check ($abFreshText.StartsWith('# yiguPlusPatch 0.2.18') -and $abFreshText.Contains('clan_army_join_block_enabled=true')) 'first-save default config ships army-block enabled under the v0.2.18 header'
+            Check ($abFreshText.StartsWith('# yiguPlusPatch 0.2.19') -and $abFreshText.Contains('clan_army_join_block_enabled=true')) 'first-save default config ships army-block enabled under the v0.2.18 header'
         }
     } finally {
         $rootField.SetValue($null, $installed)
@@ -2465,7 +2465,7 @@ $logField.SetValue($null, $log)
 Invoke-LoadConfig
 if ($null -ne $rtsField) {
     Check ([bool]$rtsField.GetValue($null)) 'RuntimeState.RtsCameraEnabled defaults to true'
-    Check ($originalText.Contains('rts_camera_enabled=true')) 'shipped config.txt contains rts_camera_enabled=true'
+    Check ($originalText.Contains('rts_camera_enabled=true') -and $originalText.Contains('# Command: LMB/1-8 select formation') -and $originalText.Contains('# Time: P pause, [ slow motion, ] fast forward, \ normal.') -and $originalText.Contains('same-formation ally is taken over')) 'shipped config.txt contains rts_camera_enabled and the v0.2.19 command/takeover/time comments'
 
     [IO.File]::WriteAllText($cfg, $originalText.Replace('rts_camera_enabled=true', 'rts_camera_enabled=false'), [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
@@ -2479,7 +2479,7 @@ if ($null -ne $rtsField) {
     [IO.File]::WriteAllText($cfg, $originalText, [Text.UTF8Encoding]::new($false))
     Invoke-LoadConfig
     $rtsDefaultText = [string]$rt.GetMethod('DefaultConfigText', $static).Invoke($null, @())
-    Check ($rtsDefaultText.StartsWith('# yiguPlusPatch 0.2.18') -and $rtsDefaultText.Contains('rts_camera_enabled=true')) 'DefaultConfigText ships the RTS-camera toggle under the v0.2.18 header'
+    Check ($rtsDefaultText.StartsWith('# yiguPlusPatch 0.2.19') -and $rtsDefaultText.Contains('rts_camera_enabled=true') -and $rtsDefaultText.Contains('Command: LMB/1-8') -and $rtsDefaultText.Contains('Time: P pause') -and $rtsDefaultText.Contains('same-formation ally')) 'DefaultConfigText ships the RTS camera/command/takeover/time toggles under the v0.2.19 header'
 }
 
 $rtsProp = $settingsType.GetProperty('RtsCameraEnabled')
@@ -2489,12 +2489,12 @@ if ($null -ne $rtsProp) {
     $rtsGroupAttr = @($rtsProp.GetCustomAttributes($false) | Where-Object { $_.GetType().Name -eq 'SettingPropertyGroupAttribute' })
     Check ($rtsAttr.Count -eq 1) 'RTS-camera toggle has one MCM SettingPropertyBool attribute'
     if ($rtsAttr.Count -eq 1) {
-        Check ($rtsAttr[0].DisplayName -ceq 'RTS 自由视角（战斗按 F10 切换）') 'MCM RTS-camera toggle label'
+        Check ($rtsAttr[0].DisplayName -ceq 'RTS 自由视角与指挥系统（战斗按 F10 切换）') 'MCM RTS-camera toggle label'
         Check (-not $rtsAttr[0].RequireRestart) 'MCM RTS-camera toggle does not require a restart'
         $rtsHint = [string]$rtsAttr[0].HintText
-        Check ($rtsHint.Contains('F10') -and $rtsHint.Contains('WASD') -and $rtsHint.Contains('config.txt') -and $rtsHint.Contains('无需重启')) 'MCM RTS-camera toggle hint states hotkey, controls, persistence and restart policy'
+        Check ($rtsHint.Contains('F10') -and $rtsHint.Contains('WASD') -and $rtsHint.Contains('右键拖动') -and $rtsHint.Contains('1-8') -and $rtsHint.Contains('暂停') -and $rtsHint.Contains('阵亡') -and $rtsHint.Contains('接管') -and $rtsHint.Contains('config.txt') -and $rtsHint.Contains('无需重启')) 'MCM RTS-camera toggle hint states hotkey, command/takeover/time controls, persistence and restart policy'
     }
-    Check ($rtsGroupAttr.Count -eq 1 -and $rtsGroupAttr[0].GroupName -ceq 'RTS 自由视角' -and $rtsGroupAttr[0].GroupOrder -eq 7) 'MCM RTS-camera property group is RTS 自由视角 order 7'
+    Check ($rtsGroupAttr.Count -eq 1 -and $rtsGroupAttr[0].GroupName -ceq 'RTS 自由视角与指挥' -and $rtsGroupAttr[0].GroupOrder -eq 7) 'MCM RTS-camera property group is RTS 自由视角与指挥 order 7'
     $rtsNew2 = [Activator]::CreateInstance($settingsType)
     Check ($rtsNew2.RtsCameraEnabled) 'new settings object reads runtime RTS-camera default true'
 }
@@ -2623,6 +2623,80 @@ if ($null -ne $rtsBehaviorType) {
     $missionBehaviorType = $missionBehaviorAsm.GetType('TaleWorlds.MountAndBlade.MissionBehavior', $true)
     Check ($missionBehaviorType.IsAssignableFrom($rtsBehaviorType)) 'RtsCameraBehavior derives from MissionBehavior'
     Check ($null -ne $rtsBehaviorType.GetMethod('OnMissionTick', $instance) -and $null -ne $rtsBehaviorType.GetMethod('OnEndMission', $instance)) 'RtsCameraBehavior overrides OnMissionTick and OnEndMission'
+    $onAgentRemovedMethod = $rtsBehaviorType.GetMethod('OnAgentRemoved', $instance)
+    Check ($null -ne $onAgentRemovedMethod -and $onAgentRemovedMethod.DeclaringType -eq $rtsBehaviorType) 'RtsCameraBehavior overrides OnAgentRemoved for commander-fallen tracking'
+    $rtsBehaviorMethods = @(
+        'CheckCommanderAndTakeover', 'AssignCommander', 'ManualTakeover',
+        'TogglePause', 'ToggleSlowMotion', 'ToggleFastForward', 'ResetTimeControl',
+        'IssueContextOrder', 'IssueSimpleOrder', 'SelectFormation', 'RefreshHighlights',
+        'SyncCommanderOwnership', 'PickAgent', 'PickGround', 'PickFormationByScreen', 'ApplyContourToFormation'
+    )
+    $instanceOrStatic = $instance -bor $static
+    foreach ($methodName in $rtsBehaviorMethods) {
+        Check ($null -ne $rtsBehaviorType.GetMethod($methodName, $instanceOrStatic)) ('RtsCameraBehavior.' + $methodName + ' exists')
+    }
+}
+
+# --- RTS command / takeover / time-control contract (v0.2.19) -----------------
+$rtsCommandMathType = $asm.GetType('FreeBattleSize.RtsCommandMath', $false)
+$rtsMouseLayerType = $asm.GetType('FreeBattleSize.RtsMouseLayer', $false)
+Check ($null -ne $rtsCommandMathType) 'RtsCommandMath type exists in the built assembly'
+Check ($null -ne $rtsMouseLayerType) 'RtsMouseLayer type exists in the built assembly'
+if ($null -ne $rtsCommandMathType) {
+    $slowFactorField = $rtsCommandMathType.GetField('SlowMotionFactor', $static)
+    $pickRadiusField = $rtsCommandMathType.GetField('PickRadiusNormalized', $static)
+    $dragThresholdField = $rtsCommandMathType.GetField('DragThresholdPixels', $static)
+    Check ($null -ne $slowFactorField -and $slowFactorField.IsLiteral -and [Math]::Abs([double]([single]$slowFactorField.GetRawConstantValue()) - 0.25) -lt 0.0001) 'SlowMotionFactor is 0.25'
+    Check ($null -ne $pickRadiusField -and $pickRadiusField.IsLiteral -and [Math]::Abs([double]([single]$pickRadiusField.GetRawConstantValue()) - 0.12) -lt 0.0001) 'PickRadiusNormalized is 0.12'
+    Check ($null -ne $dragThresholdField -and $dragThresholdField.IsLiteral -and [Math]::Abs([double]([single]$dragThresholdField.GetRawConstantValue()) - 6.0) -lt 0.0001) 'DragThresholdPixels is 6'
+
+    $clampRealDelta = $rtsCommandMathType.GetMethod('ClampRealDelta', $static)
+    $digitToFormation = $rtsCommandMathType.GetMethod('FormationIndexFromDigit', $static)
+    $isAllDigit = $rtsCommandMathType.GetMethod('IsAllFormationsDigit', $static)
+    $screenDistSq = $rtsCommandMathType.GetMethod('ScreenDistanceSquared', $static)
+    $withinPick = $rtsCommandMathType.GetMethod('IsWithinPickRadius', $static)
+    $worldDistSq = $rtsCommandMathType.GetMethod('DistanceSquared2D', $static)
+    $formationLabel = $rtsCommandMathType.GetMethod('FormationLabel', $static)
+    Check ($null -ne $clampRealDelta -and $null -ne $digitToFormation -and $null -ne $isAllDigit) 'real-delta/digit helpers exist'
+    Check ($null -ne $screenDistSq -and $null -ne $withinPick -and $null -ne $worldDistSq -and $null -ne $formationLabel) 'pick/distance/label helpers exist'
+    if ($null -ne $clampRealDelta) {
+        Check ([Math]::Abs([double]([single]$clampRealDelta.Invoke($null, [object[]]@([single]0.05))) - 0.05) -lt 0.0001) 'ClampRealDelta keeps 0.05'
+        Check ([Math]::Abs([double]([single]$clampRealDelta.Invoke($null, [object[]]@([single]0.5))) - 0.1) -lt 0.0001) 'ClampRealDelta clamps 0.5 to 0.1'
+        Check ([Math]::Abs([double]([single]$clampRealDelta.Invoke($null, [object[]]@([single](-1.0))))) -lt 0.0001) 'ClampRealDelta clamps negative delta to 0'
+        Check ([Math]::Abs([double]([single]$clampRealDelta.Invoke($null, [object[]]@([single]::NaN)))) -lt 0.0001) 'ClampRealDelta turns NaN into 0'
+    }
+    if ($null -ne $digitToFormation) {
+        Check ([int]$digitToFormation.Invoke($null, [object[]]@(1)) -eq 0) 'FormationIndexFromDigit(1) is 0'
+        Check ([int]$digitToFormation.Invoke($null, [object[]]@(8)) -eq 7) 'FormationIndexFromDigit(8) is 7'
+        Check ([int]$digitToFormation.Invoke($null, [object[]]@(0)) -eq -1) 'FormationIndexFromDigit(0) is -1 (all key is separate)'
+        Check ([int]$digitToFormation.Invoke($null, [object[]]@(9)) -eq -1) 'FormationIndexFromDigit(9) is -1'
+    }
+    if ($null -ne $isAllDigit) {
+        Check ([bool]$isAllDigit.Invoke($null, [object[]]@(0))) 'IsAllFormationsDigit(0) is true'
+        Check (-not [bool]$isAllDigit.Invoke($null, [object[]]@(1))) 'IsAllFormationsDigit(1) is false'
+    }
+    if ($null -ne $screenDistSq) {
+        Check ([Math]::Abs([double]([single]$screenDistSq.Invoke($null, [object[]]@([single]0.5, [single]0.5, [single]0.6, [single]0.5, [single]2.0))) - 0.04) -lt 0.0001) 'ScreenDistanceSquared scales horizontal distance by aspect'
+    }
+    if ($null -ne $withinPick) {
+        Check ([bool]$withinPick.Invoke($null, [object[]]@([single]0.01, [single]0.12))) 'IsWithinPickRadius accepts inside radius'
+        Check ([bool]$withinPick.Invoke($null, [object[]]@([single]0.0144, [single]0.12))) 'IsWithinPickRadius accepts boundary'
+        Check (-not [bool]$withinPick.Invoke($null, [object[]]@([single]0.0145, [single]0.12))) 'IsWithinPickRadius rejects outside radius'
+    }
+    if ($null -ne $worldDistSq) {
+        Check ([Math]::Abs([double]([single]$worldDistSq.Invoke($null, [object[]]@([single]0.0, [single]0.0, [single]3.0, [single]4.0))) - 25.0) -lt 0.0001) 'DistanceSquared2D is squared planar distance'
+    }
+    if ($null -ne $formationLabel) {
+        Check ([string]$formationLabel.Invoke($null, [object[]]@(0)) -ceq '步兵') 'FormationLabel(0) is 步兵'
+        Check ([string]$formationLabel.Invoke($null, [object[]]@(3)) -ceq '骑射') 'FormationLabel(3) is 骑射'
+        Check ([string]$formationLabel.Invoke($null, [object[]]@(7)) -ceq '重骑兵') 'FormationLabel(7) is 重骑兵'
+        Check ([string]$formationLabel.Invoke($null, [object[]]@(99)) -ceq '编队') 'FormationLabel(unknown) is 编队'
+    }
+}
+if ($null -ne $rtsMouseLayerType) {
+    Check ($rtsMouseLayerType.BaseType.FullName -ceq 'TaleWorlds.ScreenSystem.ScreenLayer') 'RtsMouseLayer derives from ScreenLayer'
+    Check ($rtsMouseLayerType.IsSealed) 'RtsMouseLayer is sealed'
+    Check (@($rtsMouseLayerType.GetConstructors($instance)).Count -ge 1) 'RtsMouseLayer has an internal constructor'
 }
 
 

@@ -19,7 +19,7 @@ namespace FreeBattleSize
     internal static class RuntimeState
     {
         internal const string HarmonyId = "freebattlesize.experimental.v0";
-        internal const string Version = "yigupluspatch/0.2.18-rts-camera";
+        internal const string Version = "yigupluspatch/0.2.19-rts-command";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -238,7 +238,7 @@ namespace FreeBattleSize
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.2.18 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.2.19 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -273,8 +273,12 @@ namespace FreeBattleSize
                 + "# Keep your clan's parties (family members and companion-led parties) out of armies led by\r\n"
                 + "# other clans. Your own party and your own clan's armies are unaffected. No restart needed.\r\n"
                 + "clan_army_join_block_enabled=true\r\n"
-                + "# RTS free camera: press F10 in a battle to toggle a top-down free camera (WASD pan, mouse/QE\r\n"
-                + "# rotate, wheel/Space/Z altitude, Shift faster; your character is AI-controlled meanwhile).\r\n"
+                + "# RTS free camera + command/takeover/time control: press F10 in a battle to toggle.\r\n"
+                + "# Camera: WASD pan, RMB drag or Q/E rotate, wheel/Space/Z altitude, Shift faster.\r\n"
+                + "# Command: LMB/1-8 select formation (Shift adds), RMB ground = move, RMB enemy/middle = charge target,\r\n"
+                + "# C charge, H hold, F follow, V fire at will, B hold fire, 0 all, Delete clear, G take control.\r\n"
+                + "# Time: P pause, [ slow motion, ] fast forward, \\ normal. Your character is AI-controlled;\r\n"
+                + "# if they fall, a same-formation ally is taken over automatically while in RTS view.\r\n"
                 + "# No Harmony patches; uses the vanilla MissionScreen custom camera hook. No restart needed.\r\n"
                 + "rts_camera_enabled=true\r\n";
         }

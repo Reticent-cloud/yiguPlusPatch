@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
+using System.Text;
 using TaleWorlds.Core;
 using TaleWorlds.Engine;
 using TaleWorlds.Library;
@@ -128,29 +131,176 @@ namespace FreeBattleSize
     }
 
     /// <summary>
-    /// RTS free camera (free view) mission behavior, modeled on the community
+    /// Pure helpers for the RTS command / time-control parts (v0.2.19).
+    /// </summary>
+    internal static class RtsCommandMath
+    {
+        internal const float SlowMotionFactor = 0.25f;
+        internal const float PickRadiusNormalized = 0.12f;
+        internal const float DragThresholdPixels = 6f;
+
+        internal static float ClampRealDelta(float dt)
+        {
+            if (float.IsNaN(dt) || dt < 0f) return 0f;
+            if (dt > 0.1f) return 0.1f;
+            return dt;
+        }
+
+        internal static int FormationIndexFromDigit(int digit)
+        {
+            if (digit < 1 || digit > 8) return -1;
+            return digit - 1;
+        }
+
+        internal static bool IsAllFormationsDigit(int digit)
+        {
+            return digit == 0;
+        }
+
+        internal static float ScreenDistanceSquared(float x1, float y1, float x2, float y2, float aspect)
+        {
+            float dx = (x1 - x2) * aspect;
+            float dy = y1 - y2;
+            return dx * dx + dy * dy;
+        }
+
+        internal static bool IsWithinPickRadius(float distanceSquared, float radius)
+        {
+            if (radius <= 0f) return false;
+            return distanceSquared <= radius * radius;
+        }
+
+        internal static float DistanceSquared2D(float x1, float y1, float x2, float y2)
+        {
+            float dx = x1 - x2;
+            float dy = y1 - y2;
+            return dx * dx + dy * dy;
+        }
+
+        internal static string FormationLabel(int formationClass)
+        {
+            switch (formationClass)
+            {
+                case 0: return "步兵";
+                case 1: return "远程";
+                case 2: return "骑兵";
+                case 3: return "骑射";
+                case 4: return "散兵";
+                case 5: return "重步兵";
+                case 6: return "轻骑兵";
+                case 7: return "重骑兵";
+                default: return "编队";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Empty ScreenLayer whose only job is to keep the mouse cursor visible while
+    /// the RTS view is active. ScreenManager.UpdateMouseVisibility shows the cursor
+    /// when any active ScreenLayer requests it; MissionScreen rewrites only its own
+    /// SceneLayer restrictions each frame, so this tiny side layer survives. It has
+    /// no widgets and never hit-tests or takes focus, so clicks still reach our
+    /// MissionBehavior through the global Input state.
+    /// </summary>
+    internal sealed class RtsMouseLayer : ScreenLayer
+    {
+        internal RtsMouseLayer() : base("RtsMouse", 1)
+        {
+            InputRestrictions.SetMouseVisibility(true);
+        }
+
+        protected override void OnActivate()
+        {
+            base.OnActivate();
+            InputRestrictions.SetMouseVisibility(true);
+        }
+    }
+
+    /// <summary>
+    /// RTS free camera + command system (v0.2.19), modeled on the community
     /// "RTS Camera" mod's core: F10 toggles a top-down free camera in battles,
-    /// WASD pans over the ground, Space/Z and the mouse wheel change altitude,
-    /// the mouse (or Q/E) rotates the view, Shift speeds up panning. While the
-    /// camera is active the player's character is handed to the AI (same
-    /// Controller switch vanilla uses when the player becomes a ghost) and is
-    /// returned to the player on exit. The camera is attached through the
-    /// vanilla MissionScreen.CustomCamera hook (the same hook YiGu's own fixed
-    /// battle camera uses), so this feature installs no Harmony patches and
-    /// does not touch any YiGu-protected method.
+    /// WASD pans over the ground, RMB-drag / Q/E rotates the view, Space/Z and
+    /// the mouse wheel change altitude, Shift speeds up panning. While active the
+    /// player's character is handed to the AI (the same Controller switch vanilla
+    /// uses when the player becomes a ghost) and is returned to the player on
+    /// exit. The camera is attached through the vanilla MissionScreen.CustomCamera
+    /// hook (the same hook YiGu's own fixed battle camera uses), so this feature
+    /// installs no Harmony patches and does not touch any YiGu-protected method.
+    ///
+    /// Command system: LMB / keys 1-8 select a formation (Shift/Ctrl adds or
+    /// toggles), RMB on ground moves selected formations, RMB on an enemy or MMB
+    /// on an enemy / enemy formation orders a concentrated charge, C/H/F/V/B issue
+    /// Charge/StandYourGround/FollowMe/FireAtWill/HoldFire, 0 selects all and
+    /// Delete clears. Selected formations are outlined blue and the focused enemy
+    /// red. RMB drag rotates the camera (click vs drag threshold), so the mouse
+    /// cursor stays free for command clicks.
+    ///
+    /// Death takeover: while the RTS view is active, if the current main agent
+    /// falls the behavior takes over a surviving friendly human agent (preferring
+    /// the same formation; vanilla's Team.DelegateCommandToAI is undone and the
+    /// OrderController/formation PlayerOwner are pointed at the new commander) and
+    /// keeps him AI-controlled for as long as the RTS view stays on. F10 then
+    /// hands direct control to that successor. G performs a manual takeover of
+    /// the friendly unit under the cursor (or current/selected/nearest friendly)
+    /// and leaves the RTS view so the player controls that unit directly.
+    ///
+    /// Time control: P toggles MissionState.Current.Paused (camera/commands still
+    /// work while paused), [ toggles a vanilla Mission.TimeSpeedRequest slow-motion
+    /// factor of 0.25, ] toggles vanilla fast-forward (SetFastForwardingFromUI) and
+    /// \ resets to normal speed. Time control is always reset when the RTS view
+    /// ends so it can never leave the mission paused/slowed/accelerated.
     /// </summary>
     public sealed class RtsCameraBehavior : MissionBehavior
     {
+        private const int TimeSpeedRequestId = 1381266177;
+
+        private static readonly FieldInfo FormationPlayerOwnerField =
+            typeof(Formation).GetField("_playerOwner", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        private static readonly uint OwnContourColor = new Color(0.25f, 0.65f, 1f, 1f).ToUnsignedInteger();
+        private static readonly uint TargetContourColor = new Color(1f, 0.25f, 0.25f, 1f).ToUnsignedInteger();
+
+        private static readonly InputKey[] FormationDigitKeys = new InputKey[]
+        {
+            InputKey.D1, InputKey.D2, InputKey.D3, InputKey.D4,
+            InputKey.D5, InputKey.D6, InputKey.D7, InputKey.D8
+        };
+
         private bool _active;
         private MissionScreen _screen;
         private Camera _camera;
-        private Agent _aiAgent;
+        private RtsMouseLayer _mouseLayer;
+        private Agent _rtsControlledAgent;
+        private Agent _commanderAgent;
+        private Formation _lastCommandFormation;
+        private Vec3 _lastCommanderPosition;
+        private bool _hasLastCommanderPosition;
+
         private float _focusX;
         private float _focusY;
         private float _focusZ;
         private float _yaw;
         private float _pitch;
         private float _distance;
+
+        private bool _rmbDown;
+        private bool _rmbDragging;
+        private float _rmbStartPixelX;
+        private float _rmbStartPixelY;
+
+        private bool _hasInputFrame;
+        private int _lastInputFrame;
+        private float _lastInputTime;
+
+        private bool _timePausedByRts;
+        private bool _slowMotionAdded;
+        private bool _fastForwardByRts;
+        private bool _takeoverWaitLogged;
+        private float _nextTakeoverAttemptTime;
+        private float _nextHighlightRefreshTime;
+
+        private Formation _targetFormation;
+        private readonly List<Agent> _highlightedAgents = new List<Agent>();
 
         public override MissionBehaviorType BehaviorType
         {
@@ -169,28 +319,105 @@ namespace FreeBattleSize
             {
                 if (!RuntimeState.Enabled || !RuntimeState.RtsCameraEnabled)
                 {
-                    if (_active) Disable("config-disabled");
+                    if (_active) Disable("config-disabled", mission);
                     return;
                 }
-                bool canToggle = mission.Mode == MissionMode.Battle && mission.IsDeploymentFinished;
-                if (canToggle && TWInput.IsKeyPressed(InputKey.F10))
+
+                // Fast-forward makes MissionState run several OnTick calls in one
+                // rendered frame. Deduplicate all discrete input per frame so F10,
+                // pauses and orders cannot fire multiple times in one frame.
+                int frameNo = TaleWorlds.Engine.Utilities.EngineFrameNo;
+                float appTime = MBCommon.GetApplicationTime();
+                bool newFrame = !_hasInputFrame || frameNo != _lastInputFrame;
+                float realDt = 0f;
+                if (newFrame)
                 {
-                    if (_active) Disable("toggle");
-                    else Enable(mission);
+                    if (_hasInputFrame) realDt = RtsCommandMath.ClampRealDelta(appTime - _lastInputTime);
+                    _hasInputFrame = true;
+                    _lastInputFrame = frameNo;
+                    _lastInputTime = appTime;
+
+                    // MBCommon.IsPaused is used by the escape menu / engine pause
+                    // (our own MissionState pause does not set it), so never process
+                    // RTS input while the engine itself is paused.
+                    bool enginePaused = MBCommon.IsPaused;
+                    bool canToggle = !enginePaused && mission.Mode == MissionMode.Battle && mission.IsDeploymentFinished;
+                    bool onMissionScreen = _active && _screen != null && ReferenceEquals(ScreenManager.TopScreen, _screen);
+                    if (canToggle && TWInput.IsKeyPressed(InputKey.F10))
+                    {
+                        if (_active)
+                        {
+                            if (onMissionScreen) Disable("toggle", mission);
+                        }
+                        else
+                        {
+                            Enable(mission);
+                        }
+                    }
+                    if (_active)
+                    {
+                        if (_screen == null)
+                        {
+                            Disable("screen-lost", mission);
+                        }
+                        else if (!enginePaused && ReferenceEquals(ScreenManager.TopScreen, _screen))
+                        {
+                            CheckCommanderAndTakeover(mission, appTime);
+                            if (_active)
+                            {
+                                HandleHotkeysAndTime(mission);
+                                if (_active)
+                                {
+                                    UpdateInput(mission, realDt);
+                                    if (appTime >= _nextHighlightRefreshTime)
+                                    {
+                                        RefreshHighlights(mission);
+                                        _nextHighlightRefreshTime = appTime + 2f;
+                                    }
+                                }
+                            }
+                        }
+                        else
+                        {
+                            // Escape menu / another screen / engine pause: ignore input.
+                            _rmbDown = false;
+                            _rmbDragging = false;
+                        }
+                    }
                 }
                 if (!_active) return;
                 if (_screen == null)
                 {
-                    Disable("screen-lost");
+                    Disable("screen-lost", mission);
                     return;
                 }
-                UpdateInput(mission, dt);
                 ApplyCamera(mission);
             }
             catch (Exception ex)
             {
                 RuntimeState.LogException("RTS_CAMERA_ERROR", ex);
-                try { if (_active) Disable("error"); } catch { }
+                try { if (_active) Disable("error", mission); } catch { }
+            }
+        }
+
+        public override void OnAgentRemoved(Agent affectedAgent, Agent affectorAgent, AgentState agentState, KillingBlow killingBlow)
+        {
+            if (!_active || affectedAgent == null) return;
+            try
+            {
+                Mission mission = Mission.Current;
+                if (affectedAgent == _commanderAgent || affectedAgent == _rtsControlledAgent ||
+                    (mission != null && affectedAgent == mission.MainAgent))
+                {
+                    if (affectedAgent.Formation != null) _lastCommandFormation = affectedAgent.Formation;
+                    _lastCommanderPosition = affectedAgent.Position;
+                    _hasLastCommanderPosition = true;
+                    RuntimeState.Log("RTS_COMMANDER_FALLEN agent=" + SafeAgentName(affectedAgent));
+                }
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_COMMANDER_FALLEN_ERROR", ex);
             }
         }
 
@@ -261,13 +488,42 @@ namespace FreeBattleSize
             _screen = screen;
             _active = true;
 
+            _rmbDown = false;
+            _rmbDragging = false;
+            _rtsControlledAgent = null;
+            _targetFormation = null;
+            _takeoverWaitLogged = false;
+            _nextTakeoverAttemptTime = 0f;
+            _commanderAgent = mission.MainAgent;
+            _lastCommandFormation = playerAgent != null ? playerAgent.Formation : null;
+            if (hasPlayer)
+            {
+                _lastCommanderPosition = playerAgent.Position;
+                _hasLastCommanderPosition = true;
+            }
+            else
+            {
+                _hasLastCommanderPosition = false;
+            }
+
+            try
+            {
+                _mouseLayer = new RtsMouseLayer();
+                screen.AddLayer(_mouseLayer);
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_MOUSE_LAYER_ERROR", ex);
+                _mouseLayer = null;
+            }
+
             bool aiSwitched = false;
             if (hasPlayer && playerAgent.Controller == AgentControllerType.Player)
             {
                 try
                 {
                     playerAgent.Controller = AgentControllerType.AI;
-                    _aiAgent = playerAgent;
+                    _rtsControlledAgent = playerAgent;
                     aiSwitched = true;
                 }
                 catch (Exception ex)
@@ -275,19 +531,71 @@ namespace FreeBattleSize
                     RuntimeState.LogException("RTS_CAMERA_AI_SWITCH_ERROR", ex);
                 }
             }
+
+            ClearHighlights();
+            RefreshHighlights(mission);
+            _nextHighlightRefreshTime = MBCommon.GetApplicationTime() + 2f;
+            ShowHelp();
             RuntimeState.Log("RTS_CAMERA_ON focus_x=" + _focusX.ToString("F1", CultureInfo.InvariantCulture)
                 + " focus_y=" + _focusY.ToString("F1", CultureInfo.InvariantCulture)
                 + " yaw=" + _yaw.ToString("F3", CultureInfo.InvariantCulture)
                 + " pitch=" + _pitch.ToString("F3", CultureInfo.InvariantCulture)
                 + " distance=" + _distance.ToString("F0", CultureInfo.InvariantCulture)
-                + " player_ai=" + (aiSwitched ? "true" : "false"));
+                + " player_ai=" + (aiSwitched ? "true" : "false")
+                + " mouse_layer=" + (_mouseLayer != null ? "true" : "false"));
+        }
+
+        private void ShowHelp()
+        {
+            try
+            {
+                MessageManager.DisplayMultilineMessage(
+                    "RTS: F10 退出 | WASD 平移 | 右键拖动/QE 旋转 | 滚轮/空格/Z 高度 | Shift 加速\n"
+                    + "指挥: 左键/1-8 选编队(Shift加选) | 右键地面移动 | 右键敌军/中键集中冲锋 | C冲锋 H坚守 F跟随 V射击 B停火\n"
+                    + "时间: P暂停 [慢速 ]快进 \\正常 | G接管士兵并退出视角 | 0全选 Delete取消选择",
+                    uint.MaxValue);
+            }
+            catch
+            {
+            }
+        }
+
+        private void HandleHotkeysAndTime(Mission mission)
+        {
+            if (TWInput.IsKeyPressed(InputKey.P)) TogglePause(mission);
+            if (TWInput.IsKeyPressed(InputKey.OpenBraces)) ToggleSlowMotion(mission);
+            if (TWInput.IsKeyPressed(InputKey.CloseBraces)) ToggleFastForward(mission);
+            if (TWInput.IsKeyPressed(InputKey.BackSlash)) ResetTimeControl(mission, true);
+
+            // Leave the vanilla order menu (F1-F8) alone while it is open.
+            if (mission.IsOrderMenuOpen || mission.IsTransferMenuOpen) return;
+
+            bool add = IsAddModifierDown();
+            if (TWInput.IsKeyPressed(InputKey.D0)) SelectAllFormations(mission);
+            for (int i = 0; i < FormationDigitKeys.Length; i++)
+            {
+                if (TWInput.IsKeyPressed(FormationDigitKeys[i])) SelectFormationByIndex(mission, i, add);
+            }
+            if (TWInput.IsKeyPressed(InputKey.Delete)) ClearFormationSelection(mission);
+
+            if (TWInput.IsKeyPressed(InputKey.C)) IssueSimpleOrder(mission, OrderType.Charge, "冲锋");
+            if (TWInput.IsKeyPressed(InputKey.H)) IssueSimpleOrder(mission, OrderType.StandYourGround, "坚守");
+            if (TWInput.IsKeyPressed(InputKey.F)) IssueSimpleOrder(mission, OrderType.FollowMe, "跟随我");
+            if (TWInput.IsKeyPressed(InputKey.V)) IssueSimpleOrder(mission, OrderType.FireAtWill, "自由射击");
+            if (TWInput.IsKeyPressed(InputKey.B)) IssueSimpleOrder(mission, OrderType.HoldFire, "停火");
+            if (TWInput.IsKeyPressed(InputKey.G)) ManualTakeover(mission);
         }
 
         private void UpdateInput(Mission mission, float dt)
         {
-            if (MBCommon.IsPaused) return;
-            if (mission.IsOrderMenuOpen) return;
-            if (TWInput.IsGamepadActive) return;
+            if (MBCommon.IsPaused || mission.IsOrderMenuOpen || mission.IsTransferMenuOpen || TWInput.IsGamepadActive)
+            {
+                // Never leave a right-button press pending across a menu/pause;
+                // otherwise releasing it later would fire an unintended order.
+                _rmbDown = false;
+                _rmbDragging = false;
+                return;
+            }
             float step = dt;
             if (step < 0f) step = 0f;
             if (step > 0.1f) step = 0.1f;
@@ -324,15 +632,979 @@ namespace FreeBattleSize
                 _distance = RtsCameraMath.ClampDistance(_distance - RtsCameraMath.VerticalSpeed * (fast ? 2f : 1f) * step);
             }
 
-            float mouseX = TWInput.MouseMoveX;
-            float mouseY = TWInput.MouseMoveY;
-            if (mouseX != 0f) _yaw = RtsCameraMath.YawAfterMouse(_yaw, mouseX);
-            if (mouseY != 0f) _pitch = RtsCameraMath.PitchAfterMouse(_pitch, mouseY);
+            bool rmbDown = TWInput.IsKeyDown(InputKey.RightMouseButton);
+            if (TWInput.IsKeyPressed(InputKey.RightMouseButton))
+            {
+                _rmbDown = true;
+                _rmbDragging = false;
+                Vec2 mp = TWInput.MousePositionPixel;
+                _rmbStartPixelX = mp.x;
+                _rmbStartPixelY = mp.y;
+            }
+            else if (_rmbDown && !rmbDown)
+            {
+                bool wasDragging = _rmbDragging;
+                _rmbDown = false;
+                _rmbDragging = false;
+                if (!wasDragging) IssueContextOrder(mission);
+            }
+            if (_rmbDown && rmbDown)
+            {
+                Vec2 mp = TWInput.MousePositionPixel;
+                float dx = mp.x - _rmbStartPixelX;
+                float dy = mp.y - _rmbStartPixelY;
+                if (!_rmbDragging && (dx * dx + dy * dy) >= RtsCommandMath.DragThresholdPixels * RtsCommandMath.DragThresholdPixels)
+                {
+                    _rmbDragging = true;
+                }
+                if (_rmbDragging)
+                {
+                    float mouseX = TWInput.MouseMoveX;
+                    float mouseY = TWInput.MouseMoveY;
+                    if (mouseX != 0f) _yaw = RtsCameraMath.YawAfterMouse(_yaw, mouseX);
+                    if (mouseY != 0f) _pitch = RtsCameraMath.PitchAfterMouse(_pitch, mouseY);
+                }
+            }
             if (rotateLeft) _yaw = RtsCameraMath.NormalizeYaw(_yaw + RtsCameraMath.KeyRotateSpeed * step);
             if (rotateRight) _yaw = RtsCameraMath.NormalizeYaw(_yaw - RtsCameraMath.KeyRotateSpeed * step);
 
             float scroll = TWInput.DeltaMouseScroll;
             if (scroll != 0f) _distance = RtsCameraMath.DistanceAfterScroll(_distance, scroll);
+
+            if (TWInput.IsKeyPressed(InputKey.LeftMouseButton)) HandleLeftClick(mission);
+            if (TWInput.IsKeyPressed(InputKey.MiddleMouseButton)) HandleMiddleClick(mission);
+        }
+
+        private void HandleLeftClick(Mission mission)
+        {
+            OrderController oc = GetOrderController(mission);
+            if (oc == null) return;
+            bool add = IsAddModifierDown();
+            Vec2 mouse = TWInput.MousePositionRanged;
+            Agent picked = PickAgent(mission, _screen, mouse);
+            if (picked != null)
+            {
+                if (IsFriendlyHuman(mission, picked))
+                {
+                    if (picked.Formation != null) SelectFormation(mission, oc, picked.Formation, add);
+                    return;
+                }
+                if (IsEnemyHuman(mission, picked)) return;
+            }
+            Formation ownFormation = PickFormationByScreen(mission, oc, true, mouse);
+            if (ownFormation != null)
+            {
+                SelectFormation(mission, oc, ownFormation, add);
+                return;
+            }
+            if (!add) ClearFormationSelection(mission);
+        }
+
+        private void HandleMiddleClick(Mission mission)
+        {
+            OrderController oc = GetOrderController(mission);
+            if (oc == null) return;
+            Vec2 mouse = TWInput.MousePositionRanged;
+            Agent picked = PickAgent(mission, _screen, mouse);
+            if (picked != null)
+            {
+                if (IsFriendlyHuman(mission, picked) && picked.Formation != null)
+                {
+                    SelectFormation(mission, oc, picked.Formation, IsAddModifierDown());
+                    return;
+                }
+                if (IsEnemyHuman(mission, picked) && picked.Formation != null)
+                {
+                    if (oc.SelectedFormations.Count == 0)
+                    {
+                        Notify("RTS: 请先选择编队（左键或 1-8）");
+                        return;
+                    }
+                    IssueChargeWithTarget(mission, oc, picked.Formation);
+                    return;
+                }
+            }
+            Formation ownFormation = PickFormationByScreen(mission, oc, true, mouse);
+            if (ownFormation != null)
+            {
+                SelectFormation(mission, oc, ownFormation, IsAddModifierDown());
+                return;
+            }
+            Formation enemyFormation = PickFormationByScreen(mission, oc, false, mouse);
+            if (enemyFormation != null)
+            {
+                if (oc.SelectedFormations.Count == 0)
+                {
+                    Notify("RTS: 请先选择编队（左键或 1-8）");
+                    return;
+                }
+                IssueChargeWithTarget(mission, oc, enemyFormation);
+            }
+        }
+
+        private void IssueContextOrder(Mission mission)
+        {
+            OrderController oc = GetOrderController(mission);
+            if (oc == null)
+            {
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=no-order-controller");
+                return;
+            }
+            if (oc.SelectedFormations.Count == 0)
+            {
+                Notify("RTS: 请先选择编队（左键或 1-8）");
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=no-selection");
+                return;
+            }
+            Vec2 mouse = TWInput.MousePositionRanged;
+            Agent picked = PickAgent(mission, _screen, mouse);
+            if (picked != null && IsEnemyHuman(mission, picked) && picked.Formation != null)
+            {
+                IssueChargeWithTarget(mission, oc, picked.Formation);
+                return;
+            }
+            Formation enemyFormation = PickFormationByScreen(mission, oc, false, mouse);
+            if (enemyFormation != null)
+            {
+                IssueChargeWithTarget(mission, oc, enemyFormation);
+                return;
+            }
+            Vec3 ground;
+            if (!PickGround(mission, _screen, mouse, out ground))
+            {
+                Notify("RTS: 无效的移动位置");
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=no-ground");
+                return;
+            }
+            try
+            {
+                WorldPosition wp = new WorldPosition(mission.Scene, UIntPtr.Zero, ground, false);
+                _targetFormation = null;
+                oc.SetOrderWithPosition(OrderType.Move, wp);
+                RefreshHighlights(mission);
+                Notify("RTS 移动 -> (" + ground.x.ToString("F0", CultureInfo.InvariantCulture)
+                    + ", " + ground.y.ToString("F0", CultureInfo.InvariantCulture) + ")：" + FormatSelection(oc));
+                RuntimeState.Log("RTS_ORDER type=move x=" + ground.x.ToString("F1", CultureInfo.InvariantCulture)
+                    + " y=" + ground.y.ToString("F1", CultureInfo.InvariantCulture)
+                    + " selected=" + FormatSelection(oc));
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_ORDER_ERROR", ex);
+                Notify("RTS: 下达移动命令失败");
+            }
+        }
+
+        private void IssueChargeWithTarget(Mission mission, OrderController oc, Formation enemyFormation)
+        {
+            if (enemyFormation == null || enemyFormation.CountOfUnits <= 0) return;
+            try
+            {
+                _targetFormation = enemyFormation;
+                oc.SetOrderWithFormation(OrderType.Charge, enemyFormation);
+                RefreshHighlights(mission);
+                Notify("RTS 集中冲锋 -> " + RtsCommandMath.FormationLabel((int)enemyFormation.FormationIndex) + "：" + FormatSelection(oc));
+                RuntimeState.Log("RTS_ORDER type=charge_target target=" + ((int)enemyFormation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                    + " selected=" + FormatSelection(oc));
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_ORDER_ERROR", ex);
+                Notify("RTS: 下达攻击命令失败");
+            }
+        }
+
+        private void IssueSimpleOrder(Mission mission, OrderType orderType, string label)
+        {
+            OrderController oc = GetOrderController(mission);
+            if (oc == null) return;
+            if (oc.SelectedFormations.Count == 0)
+            {
+                Notify("RTS: 请先选择编队（左键或 1-8）");
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=no-selection type=" + orderType.ToString());
+                return;
+            }
+            try
+            {
+                if (orderType == OrderType.FollowMe)
+                {
+                    Agent main = mission.MainAgent;
+                    if (main == null || !main.IsActive())
+                    {
+                        Notify("RTS: 没有可跟随的角色");
+                        RuntimeState.Log("RTS_ORDER_REJECTED reason=no-main-agent type=follow");
+                        return;
+                    }
+                    oc.SetOrderWithAgent(OrderType.FollowMe, main);
+                }
+                else
+                {
+                    oc.SetOrder(orderType);
+                }
+                if (orderType != OrderType.HoldFire && orderType != OrderType.FireAtWill) _targetFormation = null;
+                RefreshHighlights(mission);
+                Notify("RTS " + label + "：" + FormatSelection(oc));
+                RuntimeState.Log("RTS_ORDER type=" + orderType.ToString() + " selected=" + FormatSelection(oc));
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_ORDER_ERROR", ex);
+                Notify("RTS: 下达命令失败");
+            }
+        }
+
+        private void SelectAllFormations(Mission mission)
+        {
+            OrderController oc = GetOrderController(mission);
+            if (oc == null) return;
+            try
+            {
+                oc.SelectAllFormations();
+                RefreshHighlights(mission);
+                Notify("RTS 已选全部编队：" + FormatSelection(oc));
+                RuntimeState.Log("RTS_SELECT mode=all selected=" + FormatSelection(oc));
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_SELECT_ERROR", ex);
+            }
+        }
+
+        private void SelectFormationByIndex(Mission mission, int formationIndex, bool add)
+        {
+            OrderController oc = GetOrderController(mission);
+            Team team = mission.PlayerTeam;
+            if (oc == null || team == null) return;
+            Formation formation = null;
+            for (int i = 0; i < team.FormationsIncludingEmpty.Count; i++)
+            {
+                Formation f = team.FormationsIncludingEmpty[i];
+                if (f != null && (int)f.FormationIndex == formationIndex)
+                {
+                    formation = f;
+                    break;
+                }
+            }
+            if (formation == null || formation.CountOfUnits <= 0)
+            {
+                Notify("RTS: " + RtsCommandMath.FormationLabel(formationIndex) + " 编队不存在或已无兵力");
+                RuntimeState.Log("RTS_SELECT_REJECTED formation=" + formationIndex.ToString(CultureInfo.InvariantCulture) + " reason=empty");
+                return;
+            }
+            SelectFormation(mission, oc, formation, add);
+        }
+
+        private void ClearFormationSelection(Mission mission)
+        {
+            OrderController oc = GetOrderController(mission);
+            if (oc == null) return;
+            if (oc.SelectedFormations.Count > 0)
+            {
+                try
+                {
+                    oc.ClearSelectedFormations();
+                    RefreshHighlights(mission);
+                    Notify("RTS 已取消选择");
+                    RuntimeState.Log("RTS_SELECT mode=none");
+                }
+                catch (Exception ex)
+                {
+                    RuntimeState.LogException("RTS_SELECT_ERROR", ex);
+                }
+            }
+        }
+
+        private void SelectFormation(Mission mission, OrderController oc, Formation formation, bool add)
+        {
+            if (formation == null || oc == null) return;
+            Agent main = mission.MainAgent;
+            if (main != null && main.IsActive() && oc.Owner != main) SyncCommanderOwnership(mission, main);
+            if (!oc.IsFormationSelectable(formation))
+            {
+                Notify("RTS: 该编队无法指挥");
+                RuntimeState.Log("RTS_SELECT_REJECTED formation=" + ((int)formation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                    + " reason=not-selectable");
+                return;
+            }
+            try
+            {
+                bool wasSelected = oc.IsFormationListening(formation);
+                if (add)
+                {
+                    if (wasSelected) oc.DeselectFormation(formation);
+                    else oc.SelectFormation(formation);
+                }
+                else
+                {
+                    if (!(oc.SelectedFormations.Count == 1 && wasSelected))
+                    {
+                        oc.ClearSelectedFormations();
+                        oc.SelectFormation(formation);
+                    }
+                }
+                RefreshHighlights(mission);
+                Notify("RTS 已选：" + FormatSelection(oc));
+                RuntimeState.Log("RTS_SELECT formation=" + ((int)formation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                    + " add=" + (add ? "true" : "false") + " selected=" + FormatSelection(oc));
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_SELECT_ERROR", ex);
+            }
+        }
+
+        private void CheckCommanderAndTakeover(Mission mission, float appTime)
+        {
+            Agent main = mission.MainAgent;
+            if (main != null && main.IsActive())
+            {
+                if (_commanderAgent != main)
+                {
+                    _commanderAgent = main;
+                    _takeoverWaitLogged = false;
+                }
+                if (main.Formation != null) _lastCommandFormation = main.Formation;
+                _lastCommanderPosition = main.Position;
+                _hasLastCommanderPosition = true;
+                return;
+            }
+            if (mission.MissionEnded) return;
+            if (appTime < _nextTakeoverAttemptTime) return;
+            _nextTakeoverAttemptTime = appTime + 0.5f;
+            Vec3 around = _hasLastCommanderPosition
+                ? _lastCommanderPosition
+                : new Vec3(_focusX, _focusY, _focusZ, -1f);
+            Agent candidate = ChooseTakeoverAgent(mission, _lastCommandFormation, null, around, false);
+            if (candidate == null)
+            {
+                if (!_takeoverWaitLogged)
+                {
+                    _takeoverWaitLogged = true;
+                    RuntimeState.Log("RTS_TAKEOVER_FAILED kind=auto reason=no-friendly-troop");
+                }
+                return;
+            }
+            _takeoverWaitLogged = false;
+            AssignCommander(mission, candidate, false, "auto");
+        }
+
+        private void ManualTakeover(Mission mission)
+        {
+            if (mission == null || _screen == null) return;
+            Agent target = null;
+            OrderController oc = GetOrderController(mission);
+            Vec2 mouse = TWInput.MousePositionRanged;
+            Agent hovered = PickAgent(mission, _screen, mouse);
+            if (hovered != null && IsFriendlyHuman(mission, hovered)) target = hovered;
+            if (target == null && mission.MainAgent != null && mission.MainAgent.IsActive() &&
+                IsFriendlyHuman(mission, mission.MainAgent))
+            {
+                target = mission.MainAgent;
+            }
+            Vec3 around = _hasLastCommanderPosition
+                ? _lastCommanderPosition
+                : new Vec3(_focusX, _focusY, _focusZ, -1f);
+            if (target == null) target = ChooseTakeoverAgent(mission, null, oc, around, true);
+            if (target == null)
+            {
+                Notify("RTS: 没有可接管的友军");
+                RuntimeState.Log("RTS_TAKEOVER_FAILED kind=manual reason=no-friendly-troop");
+                return;
+            }
+
+            Formation oldFormation = _lastCommandFormation;
+            string oldFormationText = oldFormation != null
+                ? ((int)oldFormation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                : "none";
+            Agent oldMain = mission.MainAgent;
+            try
+            {
+                if (oldMain != null && oldMain != target && oldMain.IsActive() &&
+                    oldMain.Controller == AgentControllerType.Player)
+                {
+                    oldMain.Controller = AgentControllerType.AI;
+                }
+                SyncCommanderOwnership(mission, target);
+                _rtsControlledAgent = target;
+                Disable("takeover", mission);
+                if (mission.MainAgent != target && target.IsActive())
+                {
+                    target.Controller = AgentControllerType.Player;
+                }
+                _commanderAgent = target;
+                if (target.Formation != null) _lastCommandFormation = target.Formation;
+                _lastCommanderPosition = target.Position;
+                _hasLastCommanderPosition = true;
+                string formationText = target.Formation != null
+                    ? ((int)target.Formation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                    : "none";
+                RuntimeState.Log("RTS_TAKEOVER kind=manual agent=" + SafeAgentName(target)
+                    + " formation=" + formationText + " old_formation=" + oldFormationText + " controller=player");
+                Notify("RTS 接管士兵：" + SafeAgentName(target) + "（已退出视角，直接控制）");
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_TAKEOVER_ERROR", ex);
+                Notify("RTS: 接管士兵失败");
+            }
+        }
+
+        private bool AssignCommander(Mission mission, Agent agent, bool controlNow, string kind)
+        {
+            try
+            {
+                if (mission == null || agent == null || !agent.IsActive() || !agent.IsHuman ||
+                    agent.Team != mission.PlayerTeam) return false;
+                Formation oldFormation = _lastCommandFormation;
+                string oldFormationText = oldFormation != null
+                    ? ((int)oldFormation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                    : "none";
+                Agent oldMain = mission.MainAgent;
+                if (oldMain != null && oldMain != agent && oldMain.IsActive() &&
+                    oldMain.Controller == AgentControllerType.Player)
+                {
+                    oldMain.Controller = AgentControllerType.AI;
+                }
+                if (controlNow)
+                {
+                    agent.Controller = AgentControllerType.Player;
+                }
+                else
+                {
+                    // Keep the new commander AI-controlled while the RTS view stays
+                    // on; setting MainAgent gives the player command authority and
+                    // lets F10 hand direct control to this successor on exit.
+                    mission.MainAgent = agent;
+                }
+                SyncCommanderOwnership(mission, agent);
+                _commanderAgent = agent;
+                _rtsControlledAgent = agent;
+                if (agent.Formation != null) _lastCommandFormation = agent.Formation;
+                _lastCommanderPosition = agent.Position;
+                _hasLastCommanderPosition = true;
+                _takeoverWaitLogged = false;
+                string formationText = agent.Formation != null
+                    ? ((int)agent.Formation.FormationIndex).ToString(CultureInfo.InvariantCulture)
+                    : "none";
+                RuntimeState.Log("RTS_TAKEOVER kind=" + kind + " agent=" + SafeAgentName(agent)
+                    + " formation=" + formationText + " old_formation=" + oldFormationText
+                    + " controller=" + (controlNow ? "player" : "ai"));
+                Notify("RTS 接管士兵：" + SafeAgentName(agent) + "（AI 继续战斗，F10 退出后由你直接控制）");
+                RefreshHighlights(mission);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_TAKEOVER_ERROR", ex);
+                return false;
+            }
+        }
+
+        private Agent ChooseTakeoverAgent(Mission mission, Formation preferredFormation,
+            OrderController preferredSelected, Vec3 aroundPos, bool allowCurrentMain)
+        {
+            if (mission == null) return null;
+            Team team = mission.PlayerTeam;
+            if (team == null) return null;
+            Agent main = mission.MainAgent;
+            Agent best = null;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < team.ActiveAgents.Count; i++)
+            {
+                Agent agent = team.ActiveAgents[i];
+                if (agent == null || !agent.IsActive() || !agent.IsHuman || agent.Team != team) continue;
+                if (agent == main && !allowCurrentMain) continue;
+                if (agent.Controller == AgentControllerType.Player && agent != main) continue;
+                Vec3 pos = agent.Position;
+                float score = RtsCommandMath.DistanceSquared2D(pos.x, pos.y, aroundPos.x, aroundPos.y);
+                bool inPreferred = preferredFormation != null && agent.Formation == preferredFormation;
+                if (!inPreferred && preferredSelected != null && agent.Formation != null &&
+                    preferredSelected.IsFormationListening(agent.Formation))
+                {
+                    inPreferred = true;
+                }
+                if (inPreferred) score -= 1000000f;
+                if (agent.IsHero) score -= 400f;
+                if (agent.IsRunningAway) score += 500000f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = agent;
+                }
+            }
+            return best;
+        }
+
+        private static void SyncCommanderOwnership(Mission mission, Agent commander)
+        {
+            if (mission == null || commander == null) return;
+            Team team = mission.PlayerTeam;
+            if (team == null) return;
+            OrderController oc = team.PlayerOrderController;
+            if (oc != null) oc.Owner = commander;
+            for (int i = 0; i < team.FormationsIncludingEmpty.Count; i++)
+            {
+                Formation f = team.FormationsIncludingEmpty[i];
+                if (f == null) continue;
+                bool owns = f.PlayerOwner != null || team.IsPlayerGeneral;
+                if (!owns) continue;
+                try
+                {
+                    if (FormationPlayerOwnerField != null) FormationPlayerOwnerField.SetValue(f, commander);
+                    else if (f.PlayerOwner != commander) f.PlayerOwner = commander;
+                    if (f.IsAIControlled) f.SetControlledByAI(false);
+                }
+                catch (Exception ex)
+                {
+                    RuntimeState.LogException("RTS_OWNERSHIP_ERROR", ex);
+                }
+            }
+        }
+
+        private void RefreshHighlights(Mission mission)
+        {
+            ClearHighlights();
+            if (mission == null) return;
+            OrderController oc = GetOrderController(mission);
+            if (oc != null)
+            {
+                for (int i = 0; i < oc.SelectedFormations.Count; i++)
+                {
+                    ApplyContourToFormation(oc.SelectedFormations[i], OwnContourColor);
+                }
+            }
+            if (_targetFormation != null)
+            {
+                if (mission.PlayerTeam != null && _targetFormation.Team != null &&
+                    _targetFormation.Team.IsEnemyOf(mission.PlayerTeam) &&
+                    _targetFormation.CountOfUnits > 0)
+                {
+                    ApplyContourToFormation(_targetFormation, TargetContourColor);
+                }
+                else
+                {
+                    _targetFormation = null;
+                }
+            }
+            _nextHighlightRefreshTime = MBCommon.GetApplicationTime() + 2f;
+        }
+
+        private void ApplyContourToFormation(Formation formation, uint color)
+        {
+            if (formation == null) return;
+            try
+            {
+                formation.ApplyActionOnEachUnit(delegate(Agent agent)
+                {
+                    if (agent == null || !agent.IsActive() || !agent.IsHuman) return;
+                    try
+                    {
+                        MBAgentVisuals visuals = agent.AgentVisuals;
+                        if (visuals != null && visuals.IsValid())
+                        {
+                            visuals.SetContourColor(color, true);
+                            _highlightedAgents.Add(agent);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }, null);
+            }
+            catch
+            {
+            }
+        }
+
+        private void ClearHighlights()
+        {
+            for (int i = 0; i < _highlightedAgents.Count; i++)
+            {
+                Agent agent = _highlightedAgents[i];
+                if (agent == null) continue;
+                try
+                {
+                    if (agent.IsActive())
+                    {
+                        MBAgentVisuals visuals = agent.AgentVisuals;
+                        if (visuals != null && visuals.IsValid()) visuals.SetContourColor(null);
+                    }
+                }
+                catch
+                {
+                }
+            }
+            _highlightedAgents.Clear();
+        }
+
+        private void TogglePause(Mission mission)
+        {
+            if (MissionState.Current == null) return;
+            if (mission != null && mission.IsFastForward && _fastForwardByRts)
+            {
+                try { mission.SetFastForwardingFromUI(false); } catch { }
+                _fastForwardByRts = false;
+                RuntimeState.Log("RTS_TIME mode=fast-off");
+            }
+            bool paused = !MissionState.Current.Paused;
+            MissionState.Current.Paused = paused;
+            _timePausedByRts = paused;
+            Notify(paused ? "RTS 已暂停（P 继续，镜头与指挥仍可用）" : "RTS 继续");
+            RuntimeState.Log("RTS_TIME mode=" + (paused ? "pause" : "resume"));
+        }
+
+        private void ToggleSlowMotion(Mission mission)
+        {
+            if (mission == null) return;
+            if (_slowMotionAdded)
+            {
+                try { mission.RemoveTimeSpeedRequest(TimeSpeedRequestId); } catch (Exception ex) { RuntimeState.LogException("RTS_TIME_ERROR", ex); }
+                _slowMotionAdded = false;
+                Notify("RTS 慢速关闭");
+                RuntimeState.Log("RTS_TIME mode=slow-off");
+                return;
+            }
+            if (_fastForwardByRts)
+            {
+                try { mission.SetFastForwardingFromUI(false); } catch { }
+                _fastForwardByRts = false;
+            }
+            try
+            {
+                mission.RemoveTimeSpeedRequest(TimeSpeedRequestId);
+                mission.AddTimeSpeedRequest(new Mission.TimeSpeedRequest(RtsCommandMath.SlowMotionFactor, TimeSpeedRequestId));
+                _slowMotionAdded = true;
+                Notify("RTS 慢速 x" + RtsCommandMath.SlowMotionFactor.ToString("0.##", CultureInfo.InvariantCulture));
+                RuntimeState.Log("RTS_TIME mode=slow-on factor=" + RtsCommandMath.SlowMotionFactor.ToString("0.##", CultureInfo.InvariantCulture));
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_TIME_ERROR", ex);
+                Notify("RTS: 无法设置慢速");
+            }
+        }
+
+        private void ToggleFastForward(Mission mission)
+        {
+            if (mission == null) return;
+            if (_fastForwardByRts)
+            {
+                try { mission.SetFastForwardingFromUI(false); } catch (Exception ex) { RuntimeState.LogException("RTS_TIME_ERROR", ex); }
+                _fastForwardByRts = false;
+                Notify("RTS 快进关闭");
+                RuntimeState.Log("RTS_TIME mode=fast-off");
+                return;
+            }
+            if (_slowMotionAdded)
+            {
+                try { mission.RemoveTimeSpeedRequest(TimeSpeedRequestId); } catch { }
+                _slowMotionAdded = false;
+            }
+            if (_timePausedByRts)
+            {
+                try
+                {
+                    if (MissionState.Current != null) MissionState.Current.Paused = false;
+                }
+                catch { }
+                _timePausedByRts = false;
+            }
+            try
+            {
+                mission.SetFastForwardingFromUI(true);
+                _fastForwardByRts = true;
+                Notify("RTS 快进 10x（] 关闭，\\ 恢复正常）");
+                RuntimeState.Log("RTS_TIME mode=fast-on");
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_TIME_ERROR", ex);
+                Notify("RTS: 无法设置快进");
+            }
+        }
+
+        private void ResetTimeControl(Mission mission, bool announce)
+        {
+            bool changed = false;
+            if (_slowMotionAdded)
+            {
+                if (mission != null)
+                {
+                    try { mission.RemoveTimeSpeedRequest(TimeSpeedRequestId); } catch (Exception ex) { RuntimeState.LogException("RTS_TIME_ERROR", ex); }
+                }
+                _slowMotionAdded = false;
+                changed = true;
+            }
+            if (_fastForwardByRts)
+            {
+                if (mission != null)
+                {
+                    try { mission.SetFastForwardingFromUI(false); } catch (Exception ex) { RuntimeState.LogException("RTS_TIME_ERROR", ex); }
+                }
+                _fastForwardByRts = false;
+                changed = true;
+            }
+            if (_timePausedByRts)
+            {
+                try
+                {
+                    if (MissionState.Current != null) MissionState.Current.Paused = false;
+                }
+                catch (Exception ex)
+                {
+                    RuntimeState.LogException("RTS_TIME_ERROR", ex);
+                }
+                _timePausedByRts = false;
+                changed = true;
+            }
+            if (changed)
+            {
+                RuntimeState.Log("RTS_TIME mode=reset");
+            }
+            if (announce)
+            {
+                Notify("RTS 时间流速：正常");
+            }
+        }
+
+        private bool IsAddModifierDown()
+        {
+            return TWInput.IsKeyDown(InputKey.LeftShift) || TWInput.IsKeyDown(InputKey.RightShift)
+                || TWInput.IsKeyDown(InputKey.LeftControl) || TWInput.IsKeyDown(InputKey.RightControl);
+        }
+
+        private static bool IsFriendlyHuman(Mission mission, Agent agent)
+        {
+            return mission != null && mission.PlayerTeam != null && agent != null &&
+                agent.IsActive() && agent.IsHuman && agent.Team == mission.PlayerTeam;
+        }
+
+        private static bool IsEnemyHuman(Mission mission, Agent agent)
+        {
+            return mission != null && mission.PlayerTeam != null && agent != null &&
+                agent.IsActive() && agent.IsHuman && agent.Team != null &&
+                agent.Team.IsEnemyOf(mission.PlayerTeam);
+        }
+
+        private static OrderController GetOrderController(Mission mission)
+        {
+            if (mission == null) return null;
+            try
+            {
+                Team team = mission.PlayerTeam;
+                if (team == null) return null;
+                return team.PlayerOrderController;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string FormatSelection(OrderController oc)
+        {
+            if (oc == null || oc.SelectedFormations.Count == 0) return "无";
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < oc.SelectedFormations.Count; i++)
+                {
+                    Formation f = oc.SelectedFormations[i];
+                    if (f == null) continue;
+                    if (sb.Length > 0) sb.Append(", ");
+                    sb.Append(RtsCommandMath.FormationLabel((int)f.FormationIndex));
+                    sb.Append("(");
+                    sb.Append(f.CountOfUnits.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(")");
+                }
+                return sb.Length > 0 ? sb.ToString() : "无";
+            }
+            catch
+            {
+                return "?";
+            }
+        }
+
+        private static string SafeAgentName(Agent agent)
+        {
+            if (agent == null) return "none";
+            try
+            {
+                string name = agent.Name;
+                if (!string.IsNullOrEmpty(name)) return name;
+            }
+            catch
+            {
+            }
+            try
+            {
+                return "agent#" + agent.Index.ToString(CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+                return "agent";
+            }
+        }
+
+        private static void Notify(string message)
+        {
+            try
+            {
+                MessageManager.DisplayMessage(message, uint.MaxValue);
+            }
+            catch
+            {
+            }
+        }
+
+        private static bool TryNormalizeDirection(Vec3 delta, out Vec3 direction)
+        {
+            float length = (float)Math.Sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+            if (float.IsNaN(length) || float.IsInfinity(length) || length < 0.0001f)
+            {
+                direction = Vec3.Zero;
+                return false;
+            }
+            direction = new Vec3(delta.x / length, delta.y / length, delta.z / length, -1f);
+            return true;
+        }
+
+        private Agent PickAgent(Mission mission, MissionScreen screen, Vec2 screenPoint)
+        {
+            if (mission == null || screen == null) return null;
+            try
+            {
+                Vec3 rayBegin;
+                Vec3 rayEnd;
+                screen.ScreenPointToWorldRay(screenPoint, out rayBegin, out rayEnd);
+                Vec3 direction;
+                if (!TryNormalizeDirection(rayEnd - rayBegin, out direction)) return null;
+                Vec3 far = new Vec3(rayBegin.x + direction.x * 1500f, rayBegin.y + direction.y * 1500f,
+                    rayBegin.z + direction.z * 1500f, -1f);
+                float distance;
+                Agent agent = mission.RayCastForClosestAgent(rayBegin, far, -1, 0.8f, out distance);
+                if (agent != null && agent.IsActive()) return agent;
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_PICK_AGENT_ERROR", ex);
+            }
+            return null;
+        }
+
+        private bool PickGround(Mission mission, MissionScreen screen, Vec2 screenPoint, out Vec3 ground)
+        {
+            ground = Vec3.Zero;
+            if (mission == null || screen == null) return false;
+            try
+            {
+                Vec3 rayBegin;
+                Vec3 rayEnd;
+                screen.ScreenPointToWorldRay(screenPoint, out rayBegin, out rayEnd);
+                Vec3 direction;
+                if (!TryNormalizeDirection(rayEnd - rayBegin, out direction)) return false;
+                Vec3 far = new Vec3(rayBegin.x + direction.x * 1500f, rayBegin.y + direction.y * 1500f,
+                    rayBegin.z + direction.z * 1500f, -1f);
+                float collisionDistance;
+                Vec3 closestPoint;
+                WeakGameEntity collidedEntity;
+                if (mission.Scene.RayCastForClosestEntityOrTerrain(rayBegin, far, out collisionDistance,
+                    out closestPoint, out collidedEntity, 0.3f, (BodyFlags)67188481))
+                {
+                    ground = new Vec3(rayBegin.x + direction.x * collisionDistance,
+                        rayBegin.y + direction.y * collisionDistance,
+                        rayBegin.z + direction.z * collisionDistance, -1f);
+                    return true;
+                }
+                for (int i = 1; i <= 400; i++)
+                {
+                    float t = i * 2f;
+                    Vec3 p = new Vec3(rayBegin.x + direction.x * t, rayBegin.y + direction.y * t,
+                        rayBegin.z + direction.z * t, -1f);
+                    float terrain = TerrainZ(mission, p.x, p.y, float.NaN);
+                    if (!float.IsNaN(terrain) && p.z <= terrain + 0.05f)
+                    {
+                        ground = new Vec3(p.x, p.y, terrain, -1f);
+                        return true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_PICK_GROUND_ERROR", ex);
+            }
+            return false;
+        }
+
+        private Formation PickFormationByScreen(Mission mission, OrderController oc, bool playerTeam, Vec2 mouse)
+        {
+            if (mission == null || _screen == null || _screen.SceneView == null || mission.PlayerTeam == null) return null;
+            float aspect = Screen.RealScreenResolutionHeight > 0.01f
+                ? Screen.RealScreenResolutionWidth / Screen.RealScreenResolutionHeight
+                : 1.7777778f;
+            if (float.IsNaN(aspect) || aspect <= 0.01f) aspect = 1.7777778f;
+            Formation best = null;
+            float radius = RtsCommandMath.PickRadiusNormalized;
+            float bestDistanceSquared = radius * radius;
+            if (playerTeam)
+            {
+                Team team = mission.PlayerTeam;
+                for (int i = 0; i < team.FormationsIncludingEmpty.Count; i++)
+                {
+                    Formation f = team.FormationsIncludingEmpty[i];
+                    if (f == null || f.CountOfUnits <= 0) continue;
+                    if (oc != null && !oc.IsFormationSelectable(f)) continue;
+                    ConsiderFormationForScreenPick(mission, f, mouse, aspect, ref best, ref bestDistanceSquared);
+                }
+            }
+            else
+            {
+                foreach (Team team in mission.Teams)
+                {
+                    if (team == null || !team.IsEnemyOf(mission.PlayerTeam)) continue;
+                    for (int i = 0; i < team.FormationsIncludingEmpty.Count; i++)
+                    {
+                        Formation f = team.FormationsIncludingEmpty[i];
+                        if (f == null || f.CountOfUnits <= 0) continue;
+                        ConsiderFormationForScreenPick(mission, f, mouse, aspect, ref best, ref bestDistanceSquared);
+                    }
+                }
+            }
+            return best;
+        }
+
+        private void ConsiderFormationForScreenPick(Mission mission, Formation formation, Vec2 mouse,
+            float aspect, ref Formation best, ref float bestDistanceSquared)
+        {
+            try
+            {
+                Vec2 pos = formation.CurrentPosition;
+                float z = TerrainZ(mission, pos.x, pos.y, _focusZ) + 1.5f;
+                Vec3 anchor = new Vec3(pos.x, pos.y, z, -1f);
+                float camX = RtsCameraMath.CameraPosX(_focusX, _yaw, _pitch, _distance);
+                float camY = RtsCameraMath.CameraPosY(_focusY, _yaw, _pitch, _distance);
+                float camZ = RtsCameraMath.CameraPosZ(_focusZ, _pitch, _distance);
+                float fx = _focusX - camX;
+                float fy = _focusY - camY;
+                float fz = _focusZ - camZ;
+                float ax = anchor.x - camX;
+                float ay = anchor.y - camY;
+                float az = anchor.z - camZ;
+                if (ax * fx + ay * fy + az * fz <= 0f) return;
+                Vec2 screenPoint = _screen.SceneView.WorldPointToScreenPoint(anchor);
+                if (float.IsNaN(screenPoint.x) || float.IsNaN(screenPoint.y) ||
+                    float.IsInfinity(screenPoint.x) || float.IsInfinity(screenPoint.y)) return;
+                if (screenPoint.x < -0.25f || screenPoint.x > 1.25f || screenPoint.y < -0.25f || screenPoint.y > 1.25f) return;
+                float distanceSquared = RtsCommandMath.ScreenDistanceSquared(screenPoint.x, screenPoint.y, mouse.x, mouse.y, aspect);
+                if (distanceSquared < bestDistanceSquared)
+                {
+                    bestDistanceSquared = distanceSquared;
+                    best = formation;
+                }
+            }
+            catch
+            {
+            }
         }
 
         private void ApplyCamera(Mission mission)
@@ -368,10 +1640,16 @@ namespace FreeBattleSize
             return fallback;
         }
 
-        private void Disable(string reason)
+        private void Disable(string reason, Mission mission)
         {
             if (!_active) return;
             _active = false;
+            _rmbDown = false;
+            _rmbDragging = false;
+            ResetTimeControl(mission, false);
+            ClearHighlights();
+            _targetFormation = null;
+            ReleaseMouseLayer();
             RestorePlayerController();
             ReleaseCamera();
             RuntimeState.Log("RTS_CAMERA_OFF reason=" + reason);
@@ -379,8 +1657,8 @@ namespace FreeBattleSize
 
         private void RestorePlayerController()
         {
-            Agent agent = _aiAgent;
-            _aiAgent = null;
+            Agent agent = _rtsControlledAgent;
+            _rtsControlledAgent = null;
             if (agent == null) return;
             try
             {
@@ -392,6 +1670,22 @@ namespace FreeBattleSize
             catch (Exception ex)
             {
                 RuntimeState.LogException("RTS_CAMERA_RESTORE_ERROR", ex);
+            }
+        }
+
+        private void ReleaseMouseLayer()
+        {
+            RtsMouseLayer layer = _mouseLayer;
+            _mouseLayer = null;
+            MissionScreen screen = _screen;
+            if (layer == null || screen == null) return;
+            try
+            {
+                screen.RemoveLayer(layer);
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_MOUSE_LAYER_ERROR", ex);
             }
         }
 
@@ -436,9 +1730,18 @@ namespace FreeBattleSize
         {
             bool wasActive = _active;
             _active = false;
-            // The mission is ending: never touch agents, only give the camera back.
-            _aiAgent = null;
+            _rmbDown = false;
+            _rmbDragging = false;
+            // The mission is ending: never touch agents, only return the camera
+            // and release any time-control state we added.
+            _rtsControlledAgent = null;
+            _commanderAgent = null;
+            _hasInputFrame = false;
+            ResetTimeControl(Mission.Current, false);
+            ClearHighlights();
+            _targetFormation = null;
             bool hadCamera = _camera != null || _screen != null;
+            ReleaseMouseLayer();
             ReleaseCamera();
             if (wasActive || hadCamera)
             {

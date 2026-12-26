@@ -243,9 +243,9 @@ namespace FreeBattleSize
             }
         }
 
-        [SettingPropertyBool("RTS 自由视角（战斗按 F10 切换）", Order = 0, RequireRestart = false,
-            HintText = "开启后，在战场中按 F10 进入/退出 RTS 俯视自由视角（仅在战斗开始后可用）：WASD 平移镜头，鼠标或 Q/E 旋转视角，滚轮或 空格/Z 调整高度，按住 Shift 加速移动。视角激活时你的角色由 AI 代管，退出视角即恢复操控。不安装任何 Harmony 补丁。修改会写回本模组的 config.txt，无需重启游戏。")]
-        [SettingPropertyGroup("RTS 自由视角", GroupOrder = 7)]
+        [SettingPropertyBool("RTS 自由视角与指挥系统（战斗按 F10 切换）", Order = 0, RequireRestart = false,
+            HintText = "开启后，在战场部署结束开打后按 F10 进入/退出 RTS 俯视自由视角与指挥：WASD 平移镜头，右键拖动或 Q/E 旋转视角，滚轮/空格/Z 调整高度，Shift 加速；左键或 1-8 选编队（Shift 加选），右键地面移动，右键敌军或中键集中冲锋，C 冲锋/H 坚守/F 跟随/V 自由射击/B 停火，0 全选/Delete 取消；P 暂停，[ 慢速，] 快进，\\ 恢复正常。视角激活时角色由 AI 控制；角色阵亡会自动接管同编队友军并保持指挥，G 可手动接管鼠标下或选中编队的友军并退出视角直接控制。不安装任何 Harmony 补丁。修改会写回本模组的 config.txt，下一次战斗生效，无需重启游戏。")]
+        [SettingPropertyGroup("RTS 自由视角与指挥", GroupOrder = 7)]
         public bool RtsCameraEnabled
         {
             get { return _rtsCameraEnabled; }
