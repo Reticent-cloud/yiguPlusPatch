@@ -709,22 +709,30 @@ namespace FreeBattleSize
 
         private void UpdateInput(Mission mission, float dt)
         {
-            if (MBCommon.IsPaused || mission.IsOrderMenuOpen || mission.IsTransferMenuOpen || TWInput.IsGamepadActive)
+            if (MBCommon.IsPaused || TWInput.IsGamepadActive)
             {
-                if (!MBCommon.IsPaused && TWInput.IsGamepadActive == false && mission.IsOrderMenuOpen && !mission.IsTransferMenuOpen)
+                ResetMouseInput();
+                return;
+            }
+            if (mission.IsOrderMenuOpen || mission.IsTransferMenuOpen)
+            {
+                bool orderMenu = mission.IsOrderMenuOpen && !mission.IsTransferMenuOpen;
+                if (orderMenu && TWInput.IsKeyPressed(InputKey.RightMouseButton))
                 {
                     // While the vanilla order interface is open, right-click normally
                     // only closes it. If the cursor is over an enemy formation, treat
                     // the right-click as a locked charge order and close the menu so
                     // "select formation -> right-click enemy" works consistently.
-                    if (TWInput.IsKeyPressed(InputKey.RightMouseButton))
-                    {
-                        TryOrderChargeFromOrderMenu(mission);
-                    }
+                    TryOrderChargeFromOrderMenu(mission);
                 }
-                // Never leave a mouse-button press pending across a menu/pause;
-                // otherwise releasing it later would fire an unintended order.
-                ResetMouseInput();
+                // v0.2.25: allow left-drag on the ground even while the vanilla order
+                // interface is open. Selecting by 1-8 or a troop card re-opens the menu
+                // (MissionOrderVM.OnTroopFormationSelected), which previously made the
+                // drag path unreachable. Clicks over UI widgets are left to the UI.
+                bool overUi = orderMenu && RtsOrderUi.IsPointerOverOrderUi(mission);
+                HandleLeftMouseInput(mission, !overUi, false);
+                _rmbDown = false;
+                _rmbDragging = false;
                 return;
             }
             float step = dt;
@@ -802,7 +810,16 @@ namespace FreeBattleSize
             float scroll = TWInput.DeltaMouseScroll;
             if (scroll != 0f) _distance = RtsCameraMath.DistanceAfterScroll(_distance, scroll);
 
-            bool lmbDown = TWInput.IsKeyDown(InputKey.LeftMouseButton);
+            HandleLeftMouseInput(mission, true, true);
+            if (TWInput.IsKeyPressed(InputKey.MiddleMouseButton)) HandleMiddleClick(mission);
+        }
+
+        private void HandleLeftMouseInput(Mission mission, bool allowDrag, bool allowClick)
+        {
+            bool released = TWInput.IsKeyReleased(InputKey.LeftMouseButton);
+            bool held = TWInput.IsKeyDown(InputKey.LeftMouseButton)
+                || TWInput.IsKeyPressed(InputKey.LeftMouseButton)
+                || TWInput.GetKeyState(InputKey.LeftMouseButton).x > 0.5f;
             if (TWInput.IsKeyPressed(InputKey.LeftMouseButton))
             {
                 _lmbDown = true;
@@ -810,32 +827,40 @@ namespace FreeBattleSize
                 Vec2 mp = TWInput.MousePositionPixel;
                 _lmbStartPixelX = mp.x;
                 _lmbStartPixelY = mp.y;
-                Vec3 startGround;
-                _lmbHasStartGround = PickGround(mission, _screen, TWInput.MousePositionRanged, out startGround);
+                Vec3 startGround = Vec3.Zero;
+                _lmbHasStartGround = allowDrag
+                    && PickGround(mission, _screen, TWInput.MousePositionRanged, out startGround);
                 _lmbStartGround = startGround;
                 _lmbCurrentGround = startGround;
                 _lmbHasCurrentGround = _lmbHasStartGround;
             }
-            else if (_lmbDown && !lmbDown)
+            else if (_lmbDown && (released || !held))
             {
                 bool wasDragging = _lmbDragging;
                 _lmbDown = false;
                 _lmbDragging = false;
                 RtsDestinationMarkers.ClearDragPreview();
                 if (wasDragging) FinishLeftDrag(mission);
-                else HandleLeftClick(mission);
+                else if (allowClick) HandleLeftClick(mission);
             }
-            else if (_lmbDown && lmbDown)
+            else if (_lmbDown)
             {
-                Vec2 mp = TWInput.MousePositionPixel;
-                float dx = mp.x - _lmbStartPixelX;
-                float dy = mp.y - _lmbStartPixelY;
-                if (!_lmbDragging && (dx * dx + dy * dy) >= RtsCommandMath.DragThresholdPixels * RtsCommandMath.DragThresholdPixels)
+                if (!_lmbDragging && _lmbHasStartGround)
                 {
-                    OrderController dragOc = GetOrderController(mission);
-                    if (dragOc != null && dragOc.SelectedFormations.Count > 0 && _lmbHasStartGround)
+                    Vec2 mp = TWInput.MousePositionPixel;
+                    float dx = mp.x - _lmbStartPixelX;
+                    float dy = mp.y - _lmbStartPixelY;
+                    if ((dx * dx + dy * dy) >= RtsCommandMath.DragThresholdPixels * RtsCommandMath.DragThresholdPixels)
                     {
-                        _lmbDragging = true;
+                        OrderController dragOc = GetOrderController(mission);
+                        if (dragOc != null && dragOc.SelectedFormations.Count > 0)
+                        {
+                            _lmbDragging = true;
+                            RuntimeState.Log("RTS_DRAG_START start_x=" + _lmbStartGround.x.ToString("F1", CultureInfo.InvariantCulture)
+                                + " start_y=" + _lmbStartGround.y.ToString("F1", CultureInfo.InvariantCulture)
+                                + " selected=" + FormatSelection(dragOc)
+                                + " menu=" + (mission.IsOrderMenuOpen ? "open" : "closed"));
+                        }
                     }
                 }
                 if (_lmbDragging)
@@ -852,14 +877,22 @@ namespace FreeBattleSize
                     }
                 }
             }
-            if (TWInput.IsKeyPressed(InputKey.MiddleMouseButton)) HandleMiddleClick(mission);
         }
 
         private void FinishLeftDrag(Mission mission)
         {
-            if (!_lmbHasStartGround) return;
+            bool menuWasOpen = mission != null && mission.IsOrderMenuOpen && !mission.IsTransferMenuOpen;
+            if (!_lmbHasStartGround)
+            {
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=drag-no-ground");
+                return;
+            }
             OrderController oc = GetOrderController(mission);
-            if (oc == null || oc.SelectedFormations.Count == 0) return;
+            if (oc == null || oc.SelectedFormations.Count == 0)
+            {
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=drag-no-selection");
+                return;
+            }
             Vec2 mouse = TWInput.MousePositionRanged;
             Vec3 endGround;
             if (!PickGround(mission, _screen, mouse, out endGround))
@@ -877,7 +910,8 @@ namespace FreeBattleSize
             float length = (float)Math.Sqrt(dx * dx + dy * dy);
             if (length < RtsCommandMath.MinDragLineLength)
             {
-                HandleLeftClick(mission);
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=drag-too-short");
+                if (!menuWasOpen) HandleLeftClick(mission);
                 return;
             }
             try
@@ -910,7 +944,9 @@ namespace FreeBattleSize
                     + " start_y=" + _lmbStartGround.y.ToString("F1", CultureInfo.InvariantCulture)
                     + " end_x=" + endGround.x.ToString("F1", CultureInfo.InvariantCulture)
                     + " end_y=" + endGround.y.ToString("F1", CultureInfo.InvariantCulture)
+                    + " menu=" + (menuWasOpen ? "open" : "closed")
                     + " selected=" + FormatSelection(oc));
+                if (menuWasOpen) RtsOrderUi.Close(mission);
             }
             catch (Exception ex)
             {
@@ -1945,6 +1981,20 @@ namespace FreeBattleSize
             if (mission == null || screen == null) return false;
             try
             {
+                // Prefer the vanilla SceneView ground projection used by OrderFlag:
+                // it follows the active CombatCamera/CustomCamera and the live mouse
+                // position, so it works while the RTS camera and the vanilla order
+                // interface are both active. The manual ray below remains a fallback.
+                Vec3 projected;
+                Vec3 projectedNormal;
+                if (screen.GetProjectedMousePositionOnGround(out projected, out projectedNormal,
+                        (BodyFlags)67108864, true)
+                    && projected.IsValid && !float.IsNaN(projected.x) && !float.IsNaN(projected.y)
+                    && !float.IsInfinity(projected.x) && !float.IsInfinity(projected.y))
+                {
+                    ground = projected;
+                    return true;
+                }
                 Vec3 rayBegin;
                 Vec3 rayEnd;
                 screen.ScreenPointToWorldRay(screenPoint, out rayBegin, out rayEnd);

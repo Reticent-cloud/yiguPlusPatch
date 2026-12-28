@@ -10,6 +10,7 @@ using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.MountAndBlade.View.MissionViews;
+using TaleWorlds.MountAndBlade.View.MissionViews.Order;
 using TaleWorlds.MountAndBlade.ViewModelCollection.HUD.FormationMarker;
 using TaleWorlds.MountAndBlade.ViewModelCollection.Order;
 using TaleWorlds.ScreenSystem;
@@ -746,6 +747,14 @@ namespace FreeBattleSize
                     {
                         layer.InputRestrictions.SetInputRestrictions(true, InputUsageMask.All);
                     }
+                    // v0.2.25: the RTS left-drag handler owns ground dragging in RTS
+                    // mode. Suspending the vanilla troop placer avoids a second
+                    // overlapping order/flag preview while the order menu is open.
+                    OrderTroopPlacer placer = mission.GetMissionBehavior<OrderTroopPlacer>();
+                    if (placer != null && !placer.SuspendTroopPlacer)
+                    {
+                        placer.SuspendTroopPlacer = true;
+                    }
                 }
                 else if (!mission.IsOrderMenuOpen && layer.InputRestrictions.InputUsageMask != InputUsageMask.Invalid)
                 {
@@ -775,6 +784,22 @@ namespace FreeBattleSize
             catch (Exception ex)
             {
                 RuntimeState.LogException("RTS_ORDER_UI_CLOSE_ERROR", ex);
+            }
+        }
+
+        internal static bool IsPointerOverOrderUi(Mission mission)
+        {
+            if (mission == null) return false;
+            try
+            {
+                object view = FindOrderUiView(mission);
+                if (view == null) return false;
+                ScreenLayer layer = GetFieldValue(view, "_gauntletLayer") as ScreenLayer;
+                return layer != null && layer.IsHitThisFrame;
+            }
+            catch
+            {
+                return false;
             }
         }
 
