@@ -6,8 +6,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $sourceDir = Join-Path $PSScriptRoot 'src'
-$manifest = Join-Path $PSScriptRoot 'module\FreeBattleSize.NativeSpike\SubModule.xml'
-$moduleOut = Join-Path $PSScriptRoot 'build\FreeBattleSize.NativeSpike'
+$manifest = Join-Path $PSScriptRoot 'module\yiguPlusPatch.NativeSpike\SubModule.xml'
+$moduleOut = Join-Path $PSScriptRoot 'build\yiguPlusPatch.NativeSpike'
 $binOut = Join-Path $moduleOut 'bin\Win64_Shipping_Client'
 New-Item -ItemType Directory -Path $binOut -Force | Out-Null
 
@@ -40,7 +40,7 @@ $references = @(
     'TaleWorlds.DotNet.dll',
     'TaleWorlds.Engine.dll'
 )
-$managedOut = Join-Path $binOut 'FreeBattleSize.NativeSpike.dll'
+$managedOut = Join-Path $binOut 'yiguPlusPatch.NativeSpike.dll'
 $netstandard = Join-Path (Split-Path -Parent $Csc) 'netstandard.dll'
 if (-not (Test-Path -LiteralPath $netstandard)) { throw "Missing netstandard facade: $netstandard" }
 $cscArgs = @(

@@ -1,0 +1,22 @@
+﻿[
+    {
+        "path":  "SubModule.xml",
+        "bytes":  1067,
+        "sha256":  "751DB1E4704E134CCFFE6C06D6FFE849E4158B2D8AD71C3A278B364605191B76"
+    },
+    {
+        "path":  "config.txt",
+        "bytes":  3610,
+        "sha256":  "438B8C76A4EB73D91C304B34588ABEA8FA48B70093884C3E33093C32CC25945E"
+    },
+    {
+        "path":  "bin/Win64_Shipping_Client/yiguPlusPatch.dll",
+        "bytes":  169472,
+        "sha256":  "818D986A15C089DB0DDF84BA4477FDFEF571ACAA0AFF3E98E52F44AA711DA623"
+    },
+    {
+        "path":  "bin/Win64_Shipping_Client/yiguPlusPatch.Native.dll",
+        "bytes":  105255,
+        "sha256":  "BF11B2E39BDF5BD38AA35978E1A9C4C46638DE7758A7C555CB56E65F4408B2E9"
+    }
+]

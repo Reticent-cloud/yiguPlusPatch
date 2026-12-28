@@ -1,5 +1,5 @@
 /*
- * FreeBattleSize Task 1 feasibility probe (diagnostic only).
+ * yiguPlusPatch Task 1 feasibility probe (diagnostic only).
  *
  * This DLL never touches a file. It only changes one aligned eight-byte slot
  * in the current process image, after checking the complete original qword.

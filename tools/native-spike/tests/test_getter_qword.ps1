@@ -1,7 +1,7 @@
 # Host-side regression test for the little-endian eight-byte getter layout.
 # It loads only the pure layout oracle; it never installs or rolls back a patch.
 $ErrorActionPreference = 'Stop'
-$dll = Join-Path $PSScriptRoot '..\build\FreeBattleSize.NativeSpike\bin\Win64_Shipping_Client\fbs_native_probe.dll'
+$dll = Join-Path $PSScriptRoot '..\build\yiguPlusPatch.NativeSpike\bin\Win64_Shipping_Client\fbs_native_probe.dll'
 $dll = (Resolve-Path -LiteralPath $dll).Path
 if (-not ('FbsProbeLayout' -as [type])) {
     Add-Type -TypeDefinition @'

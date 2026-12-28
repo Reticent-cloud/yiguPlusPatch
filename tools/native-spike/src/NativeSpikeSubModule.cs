@@ -8,10 +8,10 @@ using System.Security.Cryptography;
 using System.Text;
 using TaleWorlds.MountAndBlade;
 
-namespace FreeBattleSize.NativeSpike
+namespace yiguPlusPatch.NativeSpike
 {
     /// <summary>
-    /// Diagnostic-only in-process probe for the FreeBattleSize Task 1 gate.
+    /// Diagnostic-only in-process probe for the yiguPlusPatch Task 1 gate.
     /// It never writes game files or persistent configuration. The only
     /// product-like change is one eight-byte code patch in the live process,
     /// which is restored in-process before the probe finishes.
@@ -63,7 +63,7 @@ namespace FreeBattleSize.NativeSpike
             _logPath = Environment.GetEnvironmentVariable("FBS_SPIKE_LOG");
             if (string.IsNullOrEmpty(_logPath))
             {
-                _logPath = @"D:\dsh-work\.testdata\FreeBattleSize\Logs\fbs-native-spike.log";
+                _logPath = @"D:\dsh-work\.testdata\yiguPlusPatch\Logs\fbs-native-spike.log";
             }
             string requestedMode = Environment.GetEnvironmentVariable("FBS_SPIKE_MODE");
             if (!string.IsNullOrEmpty(requestedMode))

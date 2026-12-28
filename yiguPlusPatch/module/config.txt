@@ -1,0 +1,47 @@
+# yiguPlusPatch 0.3.0 native-core with in-game MCM options.
+# enabled=false skips the native instruction patch and the managed override.
+enabled=true
+# Requested soldiers for the player's side in a field battle.
+# Range: 200..4000. 1500 and 2000 are field-tested; higher values are experimental.
+target_battle_size=2000
+# Requested soldiers for the player's side in siege battles, defensive missions, and sally-out sorties.
+# Range: 200..4000. Default: 1000. 2000 is supported but not yet field-tested.
+siege_battle_size=1000
+# Raise the main hero's learning limit to the engine skill table size (1024).
+# Only the player's main hero is affected; companions and AI heroes keep vanilla limits.
+player_skill_cap_enabled=true
+# Cap only the main hero's Riding skill at this level: every Riding effect (mount
+# maneuver/turning, speed, penalties) is computed at the cap. Range: 100..1024, default 330.
+player_riding_cap=330
+player_riding_cap_enabled=true
+# When true, a mount is killed on the next mission tick after its rider dies or is knocked unconscious.
+# Applies to all human riders including the player. Dismounting and routing are not affected; false keeps vanilla/Yigu behaviour.
+kill_mount_on_rider_death=true
+# Agent slot budget: a mounted troop spawned with a horse costs 2 slots, any other troop costs 1 slot.
+# Range: 400..8160. Default: 4800; 3200 is a conservative safe preset. Applied to the next battle.
+max_agent_slots=4800
+# When true, initial troops are scaled proportionally and reinforcements are limited to the slot budget.
+agent_slot_budget_enabled=true
+# Flying-pigeon letter: show a remote-talk button on encyclopedia hero pages that opens a
+# conversation with that hero from the campaign map. Only living, non-prisoner heroes other
+# than the player can receive it. The button hides when disabled; no restart needed.
+encyclopedia_remote_talk_enabled=true
+# Recall-all: show a recall button on the clan members page that recalls every currently
+# recallable family member and companion to the main party in one confirmation (the vanilla
+# per-hero recall rules apply per hero). Hidden when disabled; no restart needed.
+clan_recall_all_enabled=true
+# Keep your clan's parties (family members and companion-led parties) out of armies led by
+# other clans. Your own party and your own clan's armies are unaffected. No restart needed.
+clan_army_join_block_enabled=true
+# RTS free camera + command/takeover/time control: press F10 in a battle to toggle.
+# Camera: WASD pan, RMB drag or Q/E rotate, wheel/Space/Z altitude, Shift faster; kept inside mission boundaries with a 12500m far clip.
+# Overhead formation icons stay visible in RTS view without holding Alt; LMB drag on ground resizes formation footprint/standing line.
+# Command: Backspace or F1-F9 opens the vanilla order interface (mouse enabled, persistent troop cards);
+# 1-8/LMB select formation (LMB drag adjusts position/width), 0 all, Delete clear; RMB ground = move (target box shows only while moving, hides on arrival);
+# RMB enemy or enemy formation icon = locked charge with red target box/link and HUD confirmation
+# (also works with the order interface open; only charges that formation until destroyed); G take control.
+# Time: T pause, [ slow motion, ] fast forward, = normal. Your character is AI-controlled;
+# if they fall, a same-formation ally is taken over automatically while in RTS view.
+# Camera: vanilla MissionScreen.CustomCamera. Order UI + always-on markers: fail-open Harmony patches (no YiGu-protected target).
+# No restart needed.
+rts_camera_enabled=true

@@ -35,8 +35,8 @@ Get-Content ./tools/native-spike/build/build-sha256.txt
 ```
 
 Outputs are ignored by Git under `tools/native-spike/build/`:
-`FreeBattleSize.NativeSpike/SubModule.xml`, `fbs_native_probe.dll`, and
-`FreeBattleSize.NativeSpike.dll`.
+`yiguPlusPatch.NativeSpike/SubModule.xml`, `fbs_native_probe.dll`, and
+`yiguPlusPatch.NativeSpike.dll`.
 
 The getter-layout test loads only the pure `fbs_probe_getter_qword` oracle
 export and checks the full eight-byte little-endian values, including both
@@ -44,8 +44,8 @@ export and checks the full eight-byte little-endian values, including both
 
 ## Deployment and launch (outside workspace; explicit approval required)
 
-Copy the staged `tools/native-spike/build/FreeBattleSize.NativeSpike/` tree to a
-**new** directory `<game>\Modules\FreeBattleSize.NativeSpike\`. Do not edit
+Copy the staged `tools/native-spike/build/yiguPlusPatch.NativeSpike/` tree to a
+**new** directory `<game>\Modules\yiguPlusPatch.NativeSpike\`. Do not edit
 official, Yigu, or existing mod files. Record a hash manifest of the new module
 and of protected files before and after, and remove only that new directory
 when the diagnostic run is finished.
@@ -56,13 +56,13 @@ Set `FBS_SPIKE_MODE` and `FBS_SPIKE_LOG` in the launching process environment:
 
 ```powershell
 $env:FBS_SPIKE_MODE = 'baseline'   # or 'smoke' / 'request1500'
-$env:FBS_SPIKE_LOG = 'D:\dsh-work\.testdata\FreeBattleSize\Logs\fbs-native-spike-baseline.log'
+$env:FBS_SPIKE_LOG = 'D:\dsh-work\.testdata\yiguPlusPatch\Logs\fbs-native-spike-baseline.log'
 ```
 
 Module argument used for the approved run (keep the diagnostic module last):
 
 ```text
-/singleplayer _MODULES_*Bannerlord.Harmony*Bannerlord.ButterLib*Bannerlord.UIExtenderEx*Bannerlord.MBOptionScreen*Native*SandBoxCore*BirthAndDeath*CustomBattle*Sandbox*StoryMode*YiGuThreeKingdoms*FreeBattleSize.NativeSpike*_MODULES_ /faststart
+/singleplayer _MODULES_*Bannerlord.Harmony*Bannerlord.ButterLib*Bannerlord.UIExtenderEx*Bannerlord.MBOptionScreen*Native*SandBoxCore*BirthAndDeath*CustomBattle*Sandbox*StoryMode*YiGuThreeKingdoms*yiguPlusPatch.NativeSpike*_MODULES_ /faststart
 ```
 
 For `baseline`, stay at the main menu: the probe checks hash/bytes and logs
@@ -88,9 +88,9 @@ It never writes into the game directory or launcher config.
 
 - `evidence/baseline-manifest.json` — locked installation and module hashes.
 - `evidence/tool-versions.txt` — decompiler/compiler provenance.
-- `docs/superpowers/evidence/free-battle-size/raw/` — approved live-run logs,
+- `docs/superpowers/evidence/yiguPlusPatch/raw/` — approved live-run logs,
   manifests and post-run hashes (only when the live gate was actually run).
-- `docs/superpowers/evidence/free-battle-size/01-native-feasibility.md` —
+- `docs/superpowers/evidence/yiguPlusPatch/01-native-feasibility.md` —
   gate decision and the four hard criteria with exact evidence references.
 
 ## Key log events

@@ -1,6 +1,0 @@
-# FreeBattleSize 0.2.1 native-core prototype.
-# enabled=false skips the native instruction patch and the managed override.
-enabled=true
-# Requested soldiers for the player's side in a field battle.
-# Range: 200..4000. Prototype validation target is 1500.
-target_battle_size=1500
