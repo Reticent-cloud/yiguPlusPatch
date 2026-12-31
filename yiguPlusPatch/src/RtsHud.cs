@@ -211,7 +211,7 @@ namespace yiguPlusPatch
         {
             FbsRtsHintLine1 = "RTS  F10退出  WASD移动  右键拖动/QE旋转  滚轮/空格/Z高度  Shift加速";
             FbsRtsHintLine2 = "指挥  Backspace/F1-F9 原版指挥界面  1-8选编队(Ctrl加选)  0全选  Delete取消  G接管士兵";
-            FbsRtsHintLine3 = "指令  左键拖拽地面=调整站位/宽度  右键地面移动(绿框目标点)  右键敌军或头顶图标=锁定冲锋";
+            FbsRtsHintLine3 = "指令  左键点地面=移动站位(保持宽度)  左键拖拽地面=调整正面宽度  右键地面移动  右键敌军或头顶图标=锁定冲锋";
             FbsRtsHintLine4 = "时间  T暂停  [慢速0.25x  ]快进10x  =正常（暂停时镜头/指挥可用）";
             FbsRtsHintLine5 = "头顶编队图标常驻显示(无需Alt)；锁定冲锋显示红框/连线和提示；阵亡后自动接管同编队友军";
         }

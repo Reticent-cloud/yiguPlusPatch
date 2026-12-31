@@ -19,7 +19,7 @@ namespace yiguPlusPatch
     internal static class RuntimeState
     {
         internal const string HarmonyId = "yigupluspatch.experimental.v0";
-        internal const string Version = "yigupluspatch/0.3.0-yigupluspatch-rename";
+        internal const string Version = "yigupluspatch/0.3.1-rts-lmb-click-move";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -245,7 +245,7 @@ namespace yiguPlusPatch
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.3.0 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.3.1 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -282,9 +282,9 @@ namespace yiguPlusPatch
                 + "clan_army_join_block_enabled=true\r\n"
                 + "# RTS free camera + command/takeover/time control: press F10 in a battle to toggle.\r\n"
                 + "# Camera: WASD pan, RMB drag or Q/E rotate, wheel/Space/Z altitude, Shift faster; kept inside mission boundaries with a 12500m far clip.\r\n"
-                + "# Overhead formation icons stay visible in RTS view without holding Alt; LMB drag on ground resizes formation footprint/standing line.\r\n"
+                + "# Overhead formation icons stay visible in RTS view without holding Alt; LMB click ground = move keeping width; LMB drag on ground resizes formation footprint/standing line.\r\n"
                 + "# Command: Backspace or F1-F9 opens the vanilla order interface (mouse enabled, persistent troop cards);\r\n"
-                + "# 1-8/LMB select formation (LMB drag adjusts position/width), 0 all, Delete clear; RMB ground = move (target box shows only while moving, hides on arrival);\r\n"
+                + "# 1-8/LMB select formation (LMB click ground = move keeping width; LMB drag adjusts position/width), 0 all, Delete clear; RMB ground = move (target box shows only while moving, hides on arrival);\r\n"
                 + "# RMB enemy or enemy formation icon = locked charge with red target box/link and HUD confirmation\r\n"
                 + "# (also works with the order interface open; only charges that formation until destroyed); G take control.\r\n"
                 + "# Time: T pause, [ slow motion, ] fast forward, = normal. Your character is AI-controlled;\r\n"
