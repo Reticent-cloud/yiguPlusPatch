@@ -624,7 +624,7 @@ namespace yiguPlusPatch
             {
                 MessageManager.DisplayMultilineMessage(
                     "RTS: F10 退出 | WASD 平移 | 右键拖动/QE 旋转 | 滚轮/空格/Z 高度 | Shift 加速\n"
-                    + "指挥: Backspace/F1-F9 原版指挥界面 | 左键点地面=移动站位（保持宽度） | 左键拖拽地面=调整正面宽度 | 右键地面=移动\n"
+                    + "指挥: Backspace/F1-F9 原版指挥界面 | 左键点地面/己方已选编队=移动站位（保持宽度） | 左键拖拽地面=调整正面宽度 | 右键地面=移动\n"
                     + "锁定冲锋: 右键敌军或头顶图标（红框+连线+提示） | 时间: T暂停 [慢速 ]快进 =正常 | G接管士兵 | Delete取消选择",
                     uint.MaxValue);
             }
@@ -961,13 +961,28 @@ namespace yiguPlusPatch
             OrderController oc = GetOrderController(mission);
             if (oc == null) return;
             bool add = IsAddModifierDown();
+            bool menuWasOpen = mission.IsOrderMenuOpen && !mission.IsTransferMenuOpen;
+            bool hasSelection = oc.SelectedFormations.Count > 0;
             Vec2 mouse = TWInput.MousePositionRanged;
             Agent picked = PickAgent(mission, _screen, mouse);
             if (picked != null)
             {
                 if (IsFriendlyHuman(mission, picked))
                 {
-                    if (picked.Formation != null) SelectFormation(mission, oc, picked.Formation, add);
+                    Formation pickedFormation = picked.Formation;
+                    if (pickedFormation != null)
+                    {
+                        // v0.3.3: a plain left click on the already-selected formation's
+                        // own troops is a ground move order to the point under the cursor,
+                        // not a no-op re-selection. Shift/Ctrl still toggles selection and
+                        // clicking another friendly formation still selects that formation.
+                        if (!add && hasSelection && IsFormationSelected(oc, pickedFormation))
+                        {
+                            IssueLeftClickMove(mission, oc, menuWasOpen, "own-agent");
+                            return;
+                        }
+                        SelectFormation(mission, oc, pickedFormation, add);
+                    }
                     return;
                 }
                 if (IsEnemyHuman(mission, picked)) return;
@@ -975,63 +990,94 @@ namespace yiguPlusPatch
             Formation ownFormation = PickFormationByScreen(mission, oc, true, mouse);
             if (ownFormation != null)
             {
+                if (!add && hasSelection && IsFormationSelected(oc, ownFormation))
+                {
+                    IssueLeftClickMove(mission, oc, menuWasOpen, "own-formation");
+                    return;
+                }
                 SelectFormation(mission, oc, ownFormation, add);
                 return;
             }
             // v0.3.1: a plain left click on the ground moves the selected
             // formations to that point while keeping their current width. Only a
             // left-drag (>= 6px) enters FinishLeftDrag and changes the width.
-            bool menuWasOpen = mission.IsOrderMenuOpen && !mission.IsTransferMenuOpen;
-            if (oc.SelectedFormations.Count > 0)
+            if (hasSelection)
             {
-                Vec3 ground;
-                if (!PickGround(mission, _screen, mouse, out ground))
-                {
-                    Notify("RTS: 无效的移动位置");
-                    RuntimeState.Log("RTS_ORDER_REJECTED reason=no-ground source=lmb");
-                    return;
-                }
-                try
-                {
-                    WorldPosition wp = new WorldPosition(mission.Scene, UIntPtr.Zero, ground, false);
-                    _targetFormation = null;
-                    ClearChargeTargetsForSelected(oc);
-                    oc.SetOrderWithPosition(OrderType.Move, wp);
-                    float keptWidth = 0f;
-                    try
-                    {
-                        if (oc.SelectedFormations.Count > 0 && oc.SelectedFormations[0] != null
-                            && oc.SelectedFormations[0].Width > 0.1f)
-                        {
-                            keptWidth = oc.SelectedFormations[0].Width;
-                        }
-                    }
-                    catch
-                    {
-                    }
-                    RefreshHighlights(mission);
-                    string xy = "(" + ground.x.ToString("F0", CultureInfo.InvariantCulture)
-                        + ", " + ground.y.ToString("F0", CultureInfo.InvariantCulture) + ")";
-                    SetNotice("移动站位: " + xy + "（保持宽度 "
-                        + keptWidth.ToString("F1", CultureInfo.InvariantCulture) + "m）-> "
-                        + FormatSelection(oc), 3f);
-                    Notify("RTS 移动站位 -> " + xy + "：" + FormatSelection(oc));
-                    RuntimeState.Log("RTS_ORDER type=move source=lmb x="
-                        + ground.x.ToString("F1", CultureInfo.InvariantCulture)
-                        + " y=" + ground.y.ToString("F1", CultureInfo.InvariantCulture)
-                        + " width=" + keptWidth.ToString("F1", CultureInfo.InvariantCulture)
-                        + " menu=" + (menuWasOpen ? "open" : "closed")
-                        + " selected=" + FormatSelection(oc));
-                    if (menuWasOpen) RtsOrderUi.Close(mission);
-                }
-                catch (Exception ex)
-                {
-                    RuntimeState.LogException("RTS_ORDER_ERROR", ex);
-                    Notify("RTS: 下达移动命令失败");
-                }
+                IssueLeftClickMove(mission, oc, menuWasOpen, "ground");
                 return;
             }
             if (!add && !menuWasOpen) ClearFormationSelection(mission);
+        }
+
+        private static bool IsFormationSelected(OrderController oc, Formation formation)
+        {
+            if (oc == null || formation == null) return false;
+            try
+            {
+                if (oc.IsFormationListening(formation)) return true;
+                for (int i = 0; i < oc.SelectedFormations.Count; i++)
+                {
+                    if (ReferenceEquals(oc.SelectedFormations[i], formation)) return true;
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        private bool IssueLeftClickMove(Mission mission, OrderController oc, bool menuWasOpen, string trigger)
+        {
+            if (mission == null || oc == null) return false;
+            Vec2 mouse = TWInput.MousePositionRanged;
+            Vec3 ground;
+            if (!PickGround(mission, _screen, mouse, out ground))
+            {
+                Notify("RTS: 无效的移动位置");
+                RuntimeState.Log("RTS_ORDER_REJECTED reason=no-ground source=lmb trigger=" + (trigger ?? "ground"));
+                return false;
+            }
+            try
+            {
+                WorldPosition wp = new WorldPosition(mission.Scene, UIntPtr.Zero, ground, false);
+                _targetFormation = null;
+                ClearChargeTargetsForSelected(oc);
+                oc.SetOrderWithPosition(OrderType.Move, wp);
+                float keptWidth = 0f;
+                try
+                {
+                    if (oc.SelectedFormations.Count > 0 && oc.SelectedFormations[0] != null
+                        && oc.SelectedFormations[0].Width > 0.1f)
+                    {
+                        keptWidth = oc.SelectedFormations[0].Width;
+                    }
+                }
+                catch
+                {
+                }
+                RefreshHighlights(mission);
+                string xy = "(" + ground.x.ToString("F0", CultureInfo.InvariantCulture)
+                    + ", " + ground.y.ToString("F0", CultureInfo.InvariantCulture) + ")";
+                SetNotice("移动站位: " + xy + "（保持宽度 "
+                    + keptWidth.ToString("F1", CultureInfo.InvariantCulture) + "m）-> "
+                    + FormatSelection(oc), 3f);
+                Notify("RTS 移动站位 -> " + xy + "：" + FormatSelection(oc));
+                RuntimeState.Log("RTS_ORDER type=move source=lmb x="
+                    + ground.x.ToString("F1", CultureInfo.InvariantCulture)
+                    + " y=" + ground.y.ToString("F1", CultureInfo.InvariantCulture)
+                    + " width=" + keptWidth.ToString("F1", CultureInfo.InvariantCulture)
+                    + " menu=" + (menuWasOpen ? "open" : "closed")
+                    + " selected=" + FormatSelection(oc)
+                    + " trigger=" + (trigger ?? "ground"));
+                if (menuWasOpen) RtsOrderUi.Close(mission);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                RuntimeState.LogException("RTS_ORDER_ERROR", ex);
+                Notify("RTS: 下达移动命令失败");
+                return false;
+            }
         }
 
         private void HandleMiddleClick(Mission mission)

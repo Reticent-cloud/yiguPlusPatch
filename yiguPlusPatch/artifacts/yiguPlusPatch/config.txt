@@ -1,4 +1,4 @@
-# yiguPlusPatch 0.3.2 native-core with in-game MCM options.
+# yiguPlusPatch 0.3.3 native-core with in-game MCM options.
 # enabled=false skips the native instruction patch and the managed override.
 enabled=true
 # Requested soldiers for the player's side in a field battle.
