@@ -41,8 +41,10 @@ namespace yiguPlusPatch
         private static bool _forcePlayerContext;
         private static string _lastAppliedKey;
         private static string _lastSkipKey;
-        private static string _lastSkillClampKey;
-        private static string _lastXpBlockKey;
+        private static int _lastSkillClampRaw = int.MinValue;
+        private static int _lastSkillClampCap = int.MinValue;
+        private static int _lastXpBlockChange = int.MinValue;
+        private static int _lastXpBlockCap = int.MinValue;
         private static int _writesSeen;
         private static int _lastReconciledMountIndex = -1;
         private static int _lastReconciledRiderIndex = -1;
@@ -135,9 +137,18 @@ namespace yiguPlusPatch
 
         internal static void Reset()
         {
+            _statsAgent = null;
+            _forcePlayerContext = false;
             _lastReconciledMountIndex = -1;
             _lastReconciledRiderIndex = -1;
             _lastReconciledCap = -1;
+            _lastSkillClampRaw = int.MinValue;
+            _lastSkillClampCap = int.MinValue;
+            _lastXpBlockChange = int.MinValue;
+            _lastXpBlockCap = int.MinValue;
+            _lastAppliedKey = null;
+            _lastSkipKey = null;
+            _writesSeen = 0;
         }
 
         // Safety net for the spawn-ordering fix: once the main agent is known and
@@ -222,9 +233,9 @@ namespace yiguPlusPatch
                 int clamped = ClampRiding(raw, cap);
                 if (clamped == raw) return;
                 __result = clamped;
-                string key = raw.ToString(CultureInfo.InvariantCulture) + "|" + cap.ToString(CultureInfo.InvariantCulture);
-                if (string.Equals(key, _lastSkillClampKey, StringComparison.Ordinal)) return;
-                _lastSkillClampKey = key;
+                if (raw == _lastSkillClampRaw && cap == _lastSkillClampCap) return;
+                _lastSkillClampRaw = raw;
+                _lastSkillClampCap = cap;
                 RuntimeState.Log("RIDING_SKILL_CLAMP raw=" + raw.ToString(CultureInfo.InvariantCulture)
                     + " capped=" + clamped.ToString(CultureInfo.InvariantCulture)
                     + " cap=" + cap.ToString(CultureInfo.InvariantCulture));
@@ -262,10 +273,10 @@ namespace yiguPlusPatch
                 if (!ReferenceEquals(skill, DefaultSkills.Riding)) return true;
                 int cap = RuntimeState.RidingCap;
                 if (!RidingXpStopped(hero.GetSkillValue(skill), cap)) return true;
-                string key = changeAmount.ToString(CultureInfo.InvariantCulture) + "|" + cap.ToString(CultureInfo.InvariantCulture);
-                if (!string.Equals(key, _lastXpBlockKey, StringComparison.Ordinal))
+                if (changeAmount != _lastXpBlockChange || cap != _lastXpBlockCap)
                 {
-                    _lastXpBlockKey = key;
+                    _lastXpBlockChange = changeAmount;
+                    _lastXpBlockCap = cap;
                     RuntimeState.Log("RIDING_XP_GAIN_BLOCKED change=" + changeAmount.ToString(CultureInfo.InvariantCulture)
                         + " cap=" + cap.ToString(CultureInfo.InvariantCulture));
                 }

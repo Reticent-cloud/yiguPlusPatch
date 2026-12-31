@@ -67,12 +67,21 @@ namespace yiguPlusPatch
             set { SetField(ref _fbsCardSelected, value, "FbsCardSelected"); }
         }
 
+        internal void Initialize(Formation formation)
+        {
+            if (formation == null) return;
+            FormationIndex = (int)formation.FormationIndex;
+            FbsCardFormationClass = IconClassFor(formation);
+            FbsCardLabel = RtsCommandMath.FormationLabel(FormationIndex);
+            FbsCardKey = (FormationIndex + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            FbsCardCount = formation.CountOfUnits;
+            FbsCardSelected = false;
+        }
+
         internal void UpdateFrom(Formation formation, bool selected)
         {
             if (formation == null) return;
             FbsCardFormationClass = IconClassFor(formation);
-            FbsCardLabel = RtsCommandMath.FormationLabel((int)formation.FormationIndex);
-            FbsCardKey = (((int)formation.FormationIndex) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
             FbsCardCount = formation.CountOfUnits;
             FbsCardSelected = selected;
         }
@@ -118,6 +127,9 @@ namespace yiguPlusPatch
         private string _fbsRtsStatusText = "";
         private string _fbsRtsAlertText = "";
         private MBBindingList<FbsRtsHudCardVM> _fbsRtsCards = new MBBindingList<FbsRtsHudCardVM>();
+        private readonly List<Formation> _fbsFormationScratch = new List<Formation>(8);
+        private readonly List<string> _fbsSelectedScratch = new List<string>(8);
+        private readonly List<string> _fbsTargetScratch = new List<string>(8);
 
         public FbsRtsHudMixin(MissionFormationMarkerVM vm) : base(vm)
         {
@@ -133,8 +145,28 @@ namespace yiguPlusPatch
 
         public override void OnFinalize()
         {
-            if (ReferenceEquals(Current, this)) Current = null;
+            DetachMission();
             base.OnFinalize();
+        }
+
+        // Drops every cached mission-side reference. Called both from the
+        // mission-end cleanup (deterministic) and from UIExtenderEx OnFinalize.
+        internal void DetachMission()
+        {
+            if (ReferenceEquals(Current, this)) Current = null;
+            try
+            {
+                _fbsFormationScratch.Clear();
+                _fbsSelectedScratch.Clear();
+                _fbsTargetScratch.Clear();
+                if (_fbsRtsCards != null) _fbsRtsCards.Clear();
+            }
+            catch
+            {
+            }
+            _fbsRtsHudVisible = false;
+            _fbsRtsAlertText = "";
+            _fbsRtsStatusText = "";
         }
 
         [DataSourceProperty]
@@ -225,7 +257,13 @@ namespace yiguPlusPatch
         {
             FbsRtsHudVisible = visible;
             FbsRtsAlertText = visible ? (alertText ?? "") : "";
-            if (!visible) return;
+            if (!visible)
+            {
+                _fbsFormationScratch.Clear();
+                _fbsSelectedScratch.Clear();
+                _fbsTargetScratch.Clear();
+                return;
+            }
 
             Team team = mission != null ? mission.PlayerTeam : null;
             OrderController orderController = null;
@@ -234,7 +272,8 @@ namespace yiguPlusPatch
                 try { orderController = team.PlayerOrderController; } catch { }
             }
 
-            List<Formation> formations = new List<Formation>();
+            _fbsFormationScratch.Clear();
+            List<Formation> formations = _fbsFormationScratch;
             if (team != null)
             {
                 try
@@ -268,14 +307,16 @@ namespace yiguPlusPatch
                 for (int i = 0; i < formations.Count; i++)
                 {
                     FbsRtsHudCardVM card = new FbsRtsHudCardVM();
-                    card.FormationIndex = (int)formations[i].FormationIndex;
+                    card.Initialize(formations[i]);
                     fresh.Add(card);
                 }
                 FbsRtsCards = fresh;
             }
 
-            List<string> selectedNames = new List<string>();
-            List<string> targetNames = new List<string>();
+            _fbsSelectedScratch.Clear();
+            _fbsTargetScratch.Clear();
+            List<string> selectedNames = _fbsSelectedScratch;
+            List<string> targetNames = _fbsTargetScratch;
             for (int i = 0; i < formations.Count; i++)
             {
                 Formation formation = formations[i];
@@ -309,8 +350,8 @@ namespace yiguPlusPatch
                 }
             }
 
-            string selectedText = selectedNames.Count > 0 ? string.Join(", ", selectedNames.ToArray()) : "无";
-            string targetText = targetNames.Count > 0 ? string.Join(", ", targetNames.ToArray()) : "无";
+            string selectedText = selectedNames.Count > 0 ? string.Join(", ", selectedNames) : "无";
+            string targetText = targetNames.Count > 0 ? string.Join(", ", targetNames) : "无";
             string timeText = string.IsNullOrEmpty(timeStatus) ? "正常" : timeStatus;
             FbsRtsStatusText = "时间: " + timeText + "  |  已选: " + selectedText + "  |  锁定目标: " + targetText;
         }
@@ -429,6 +470,27 @@ namespace yiguPlusPatch
             {
                 RuntimeState.LogException("RTS_HUD_UPDATE_ERROR", ex);
                 return false;
+            }
+        }
+
+        internal static bool HasCurrentMixin
+        {
+            get { return FbsRtsHudMixin.Current != null; }
+        }
+
+        // Deterministic mission-end detach: clears the static mixin reference and
+        // releases all formation/string/card references it cached during the battle.
+        internal static void DetachMission()
+        {
+            FbsRtsHudMixin mixin = FbsRtsHudMixin.Current;
+            FbsRtsHudMixin.Current = null;
+            if (mixin == null) return;
+            try
+            {
+                mixin.DetachMission();
+            }
+            catch
+            {
             }
         }
     }

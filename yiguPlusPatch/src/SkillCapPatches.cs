@@ -272,6 +272,12 @@ namespace yiguPlusPatch
             }
         }
 
+        internal static void Reset()
+        {
+            _mainHeroSheetAttributes = null;
+            _heroItemField = null;
+        }
+
         internal static bool TryInstall(Harmony harmony)
         {
             try

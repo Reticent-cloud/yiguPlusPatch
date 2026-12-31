@@ -344,6 +344,7 @@ namespace yiguPlusPatch
         private bool _slowMotionAdded;
         private bool _fastForwardByRts;
         private bool _takeoverWaitLogged;
+        private bool _missionCleanupLogged;
         private float _nextTakeoverAttemptTime;
         private float _nextHighlightRefreshTime;
         private float _fallbackHelpAt;
@@ -2561,29 +2562,46 @@ namespace yiguPlusPatch
         private void CleanupOnMissionEnd()
         {
             bool wasActive = _active;
+            bool hadHud = RtsHud.HasCurrentMixin;
+            int trackedMarkers = RtsDestinationMarkers.TrackedEntityCount;
             _active = false;
             if (ReferenceEquals(_activeInstance, this)) _activeInstance = null;
             ResetMouseInput();
             _noticeText = "";
             _noticeUntil = 0f;
             RtsOrderUiPatch.ResetScope();
-            RtsHud.Update(null, false, "");
+            RtsHud.DetachMission();
             RtsDestinationMarkers.Reset(Mission.Current);
             _chargeTargets.Clear();
             // The mission is ending: never touch agents, only return the camera
-            // and release any time-control state we added.
+            // and release any time-control state/reference we added.
             _rtsControlledAgent = null;
             _commanderAgent = null;
+            _lastCommandFormation = null;
+            _targetFormation = null;
+            _hasLastCommanderPosition = false;
+            _lastCommanderPosition = default(Vec3);
             _hasInputFrame = false;
+            _lastInputFrame = 0;
+            _lastInputTime = 0f;
             ResetTimeControl(Mission.Current, false);
             ClearHighlights();
-            _targetFormation = null;
             bool hadCamera = _camera != null || _screen != null;
             ReleaseMouseLayer();
             ReleaseCamera();
             if (wasActive || hadCamera)
             {
                 RuntimeState.Log("RTS_CAMERA_OFF reason=mission-end");
+            }
+            if (!_missionCleanupLogged)
+            {
+                _missionCleanupLogged = true;
+                RuntimeState.Log("RTS_CLEANUP hud=" + (hadHud ? "detached" : "none")
+                    + " markers_removed=" + trackedMarkers.ToString(CultureInfo.InvariantCulture)
+                    + " markers_left=" + RtsDestinationMarkers.TrackedEntityCount.ToString(CultureInfo.InvariantCulture)
+                    + " meshes_left=" + RtsDestinationMarkers.TrackedMeshCount.ToString(CultureInfo.InvariantCulture)
+                    + " charge_targets=" + _chargeTargets.Count.ToString(CultureInfo.InvariantCulture)
+                    + " highlights=" + _highlightedAgents.Count.ToString(CultureInfo.InvariantCulture));
             }
         }
     }

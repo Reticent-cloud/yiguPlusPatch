@@ -19,7 +19,7 @@ namespace yiguPlusPatch
     internal static class RuntimeState
     {
         internal const string HarmonyId = "yigupluspatch.experimental.v0";
-        internal const string Version = "yigupluspatch/0.3.1-rts-lmb-click-move";
+        internal const string Version = "yigupluspatch/0.3.2-mission-cleanup";
         internal const int MinTarget = 200;
         // The native core raises the Mission object's total-agent capacity to 8160.
         // 4000 soldiers leave room for mounts while staying below that ceiling.
@@ -245,7 +245,7 @@ namespace yiguPlusPatch
 
         private static string DefaultConfigText()
         {
-            return "# yiguPlusPatch 0.3.1 native-core with in-game MCM options.\r\n"
+            return "# yiguPlusPatch 0.3.2 native-core with in-game MCM options.\r\n"
                 + "# enabled=false skips the native instruction patch and the managed override.\r\n"
                 + "enabled=true\r\n"
                 + "# Requested soldiers for the player's side in a field battle.\r\n"
@@ -1117,6 +1117,8 @@ namespace yiguPlusPatch
             {
                 RuntimeState.LogException("UNPATCH_ERROR", ex);
             }
+            RtsHud.DetachMission();
+            RtsDestinationMarkers.ClearReferences();
             RemoteTalk.ClearAll();
             RemoteTalkUi.Shutdown();
             RuntimeState.Patched = false;
@@ -1128,6 +1130,7 @@ namespace yiguPlusPatch
             MountDeathPatches.Reset();
             AgentSlotBudgetPatches.Reset();
             RidingCapPatches.Reset();
+            SkillCapPatches.Reset();
             try
             {
                 base.OnSubModuleUnloaded();
@@ -1341,6 +1344,8 @@ namespace yiguPlusPatch
             MountDeathPatches.Reset();
             AgentSlotBudgetPatches.Reset();
             RidingCapPatches.Reset();
+            SkillCapPatches.Reset();
+            RtsHud.DetachMission();
         }
 
         private bool TrySnapshot(out string snapshot, out string error)

@@ -126,6 +126,16 @@ namespace yiguPlusPatch
             _dragPreviewActive = false;
         }
 
+        internal static int TrackedEntityCount
+        {
+            get { return DotEntities.Count + FlagEntities.Count; }
+        }
+
+        internal static int TrackedMeshCount
+        {
+            get { return DotMeshes.Count; }
+        }
+
         internal static void Update(Mission mission, OrderController orderController)
         {
             if (mission == null || orderController == null || mission.Scene == null)
@@ -449,20 +459,18 @@ namespace yiguPlusPatch
 
         internal static void Reset(Mission mission)
         {
-            try
+            if (mission != null)
             {
-                for (int i = 0; i < DotEntities.Count; i++)
-                {
-                    if (DotEntities[i] != null) DotEntities[i].SetVisibilityExcludeParents(false);
-                }
-                for (int i = 0; i < FlagEntities.Count; i++)
-                {
-                    if (FlagEntities[i] != null) FlagEntities[i].SetVisibilityExcludeParents(false);
-                }
+                RemoveEntities(DotEntities);
+                RemoveEntities(FlagEntities);
             }
-            catch
-            {
-            }
+            ClearReferences();
+        }
+
+        // Drops managed/native wrapper references without touching the scene.
+        // Used at module unload when the mission scene may already be gone.
+        internal static void ClearReferences()
+        {
             DotEntities.Clear();
             DotMeshes.Clear();
             FlagEntities.Clear();
@@ -473,6 +481,29 @@ namespace yiguPlusPatch
             _dragPreviewActive = false;
             _readyLogged = false;
             _nextErrorLogTime = 0f;
+        }
+
+        private static void RemoveEntities(List<GameEntity> entities)
+        {
+            for (int i = 0; i < entities.Count; i++)
+            {
+                GameEntity entity = entities[i];
+                if (entity == null) continue;
+                try
+                {
+                    entity.SetVisibilityExcludeParents(false);
+                }
+                catch
+                {
+                }
+                try
+                {
+                    entity.Remove(0);
+                }
+                catch
+                {
+                }
+            }
         }
 
         private static void PlaceDot(Mission mission, int index, float x, float y, float z, int style)
